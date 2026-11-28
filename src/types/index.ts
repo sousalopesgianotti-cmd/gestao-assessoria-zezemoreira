@@ -22,7 +22,7 @@ export interface Plano {
 
 export interface Atleta {
   id: string;
-  matricula: number; // Número sequencial único e imutável (ex: 1 -> #ZM-001)
+  matricula?: number; // Número sequencial único e imutável (ex: 1 -> #ZM-001)
   nome: string;
   cpf: string;
   email: string;

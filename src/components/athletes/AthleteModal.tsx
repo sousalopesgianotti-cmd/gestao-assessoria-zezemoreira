@@ -113,6 +113,7 @@ export function AthleteModal({
 
     onSave({
       id: athleteToEdit?.id,
+      matricula: athleteToEdit?.matricula,
       nome: nome.trim(),
       cpf: cpf.trim(),
       email: email.trim(),

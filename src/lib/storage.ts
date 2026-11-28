@@ -133,7 +133,7 @@ export const DataService = {
     if (atleta) {
       // Garante que o contador nunca regrida para que a matrícula fique aposentada
       const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
-      if (atleta.matricula >= highestRegistered) {
+      if (atleta.matricula && atleta.matricula >= highestRegistered) {
         setStorageItem(STORAGE_KEYS.MAX_MATRICULA, atleta.matricula);
       }
     }
@@ -175,8 +175,13 @@ export const DataService = {
     const planos = this.getPlanos();
     const planoPadrao = planos[0] || INITIAL_PLANOS[0];
 
+    const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
+    const currentMaxInList = atuais.reduce((max, a) => Math.max(max, a.matricula || 0), 0);
+    const startMatricula = Math.max(highestRegistered, currentMaxInList, 34);
+
     const adicionados: Atleta[] = novosAtletas.map((item, idx) => ({
       id: `atl-import-${Date.now()}-${idx}`,
+      matricula: item.matricula || (startMatricula + idx + 1),
       nome: item.nome.trim(),
       cpf: item.cpf || '',
       email: item.email || '',
