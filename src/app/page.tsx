@@ -8,11 +8,12 @@ import { MensalidadesView } from '@/components/finance/MensalidadesView';
 import { DespesasView } from '@/components/finance/DespesasView';
 import { FechamentoMensalView } from '@/components/finance/FechamentoMensalView';
 import { WhatsAppView } from '@/components/whatsapp/WhatsAppView';
+import { PixConfigModal } from '@/components/whatsapp/PixConfigModal';
 import { BaixaModal } from '@/components/finance/BaixaModal';
 import { AthleteCardModal } from '@/components/athletes/AthleteCardModal';
-import { DataService } from '@/lib/storage';
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes } from '@/types';
-import { buildWhatsAppMessage, CHAVE_PIX_ASSESSORIA } from '@/lib/utils';
+import { DataService, DEFAULT_PIX_CONFIG } from '@/lib/storage';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig } from '@/types';
+import { buildWhatsAppMessage } from '@/lib/utils';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
@@ -44,6 +45,10 @@ export default function Home() {
     taxa_inadimplencia_percentual: 0,
   });
 
+  // Configuração da Chave Pix & Cobrança
+  const [pixConfig, setPixConfig] = useState<PixConfig>(DEFAULT_PIX_CONFIG);
+  const [isPixModalOpen, setIsPixModalOpen] = useState<boolean>(false);
+
   // Modal de Baixa Rápida a partir do Dashboard
   const [mensalidadeRapida, setMensalidadeRapida] = useState<Mensalidade | null>(null);
 
@@ -59,6 +64,7 @@ export default function Home() {
     const disp = DataService.getDisparos();
     const wa = DataService.getWhatsAppStatus();
     const res = DataService.getResumoMes(mesSelecionado, anoSelecionado);
+    const pix = DataService.getPixConfig();
 
     setPlanos(pl);
     setAtletas(atl);
@@ -67,6 +73,7 @@ export default function Home() {
     setDisparos(disp);
     setWhatsAppStatus(wa);
     setResumo(res);
+    setPixConfig(pix);
   };
 
   useEffect(() => {
@@ -143,9 +150,15 @@ export default function Home() {
     loadData();
   };
 
-  // Handlers WhatsApp
+  // Handlers WhatsApp & Chave Pix
   const handleToggleWhatsApp = () => {
     DataService.setWhatsAppStatus(!whatsAppStatus.conectado);
+    loadData();
+  };
+
+  const handleSavePixConfig = (newConfig: PixConfig) => {
+    DataService.setPixConfig(newConfig);
+    setPixConfig(newConfig);
     loadData();
   };
 
@@ -160,7 +173,7 @@ export default function Home() {
         nomeAtleta: m.atleta_nome || 'Atleta',
         valor: m.valor,
         dataVencimento: m.data_vencimento,
-        chavePix: CHAVE_PIX_ASSESSORIA,
+        pixConfig: pixConfig,
       }),
       status_envio: 'sucesso',
     });
@@ -194,6 +207,8 @@ export default function Home() {
         totalAtletas={atletas.length}
         totalAtrasadas={totalAtrasadas}
         whatsAppConectado={whatsAppStatus.conectado}
+        pixConfig={pixConfig}
+        onOpenPixConfig={() => setIsPixModalOpen(true)}
       />
 
       {/* Main Content Area */}
@@ -204,6 +219,7 @@ export default function Home() {
             mensalidades={mensalidades}
             despesas={despesas}
             resumo={resumo}
+            pixConfig={pixConfig}
             setActiveTab={setActiveTab}
             onDarBaixaRapida={(m) => setMensalidadeRapida(m)}
           />
@@ -226,6 +242,7 @@ export default function Home() {
             atletas={atletas}
             mesSelecionado={mesSelecionado}
             anoSelecionado={anoSelecionado}
+            pixConfig={pixConfig}
             onChangeMes={(mes, ano) => {
               setMesSelecionado(mes);
               setAnoSelecionado(ano);
@@ -268,10 +285,20 @@ export default function Home() {
             disparos={disparos}
             mensalidades={mensalidades}
             atletas={atletas}
+            pixConfig={pixConfig}
+            onOpenPixConfigModal={() => setIsPixModalOpen(true)}
             onToggleConexao={handleToggleWhatsApp}
             onExecutarReguaAgora={handleExecutarReguaAgora}
           />
         )}
+
+        {/* Modal de Configuração da Chave Pix & Cobrança */}
+        <PixConfigModal
+          isOpen={isPixModalOpen}
+          onClose={() => setIsPixModalOpen(false)}
+          currentConfig={pixConfig}
+          onSave={handleSavePixConfig}
+        />
 
         {/* Modal de Baixa Rápida aberto a partir do Dashboard */}
         <BaixaModal

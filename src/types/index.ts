@@ -90,3 +90,11 @@ export interface ResumoFinanceiroMes {
   saldo_liquido: number;
   taxa_inadimplencia_percentual: number;
 }
+
+export type TipoChavePix = 'Celular' | 'CNPJ' | 'E-mail';
+
+export interface PixConfig {
+  tipo: TipoChavePix;
+  chave: string;
+  titular: string;
+}

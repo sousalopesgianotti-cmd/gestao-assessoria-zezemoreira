@@ -42,7 +42,9 @@ export function formatPhone(phone: string): string {
   return phone;
 }
 
-export const CHAVE_PIX_ASSESSORIA = "11.9.5304-7051"; // Chave Pix do administrador
+import { PixConfig } from '@/types';
+
+export const CHAVE_PIX_ASSESSORIA = "11 95304-7051"; // Chave Pix padrão do administrador
 export const NOME_ASSESSORIA = "Assessoria Zezé Moreira";
 
 export const FRASES_MOTIVACIONAIS_AGUAS_ABERTAS: string[] = [
@@ -73,21 +75,25 @@ export function buildWhatsAppMessage(
     valor: number;
     dataVencimento: string;
     chavePix?: string;
+    pixConfig?: PixConfig;
   }
 ): string {
-  const pix = dados.chavePix || CHAVE_PIX_ASSESSORIA;
+  const pixTexto = dados.pixConfig
+    ? `🔑 *Chave Pix (${dados.pixConfig.tipo}):* ${dados.pixConfig.chave}\n👤 *Beneficiário:* ${dados.pixConfig.titular}`
+    : `🔑 *Chave Pix:* ${dados.chavePix || CHAVE_PIX_ASSESSORIA}`;
+
   const valorFormatado = formatCurrency(dados.valor);
   const dataFormatada = formatDate(dados.dataVencimento);
 
   switch (tipo) {
     case 'prevencao_3d':
-      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️🏊‍♂️\n\nPassando para lembrar que sua mensalidade da *${NOME_ASSESSORIA}* vence em 3 dias (*${dataFormatada}*), no valor de *${valorFormatado}*.\n\n🔑 *Chave Pix:* ${pix}\n\nCaso já tenha efetuado o pagamento, por favor desconsidere este lembrete. Bons treinos!`;
+      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️🏊‍♂️\n\nPassando para lembrar que sua mensalidade da *${NOME_ASSESSORIA}* vence em 3 dias (*${dataFormatada}*), no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nCaso já tenha efetuado o pagamento, por favor desconsidere este lembrete. Bons treinos!`;
 
     case 'dia_vencimento':
-      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️\n\nLembramos que *hoje (${dataFormatada})* é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n🔑 *Chave Pix:* ${pix}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
+      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️\n\nLembramos que *hoje (${dataFormatada})* é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
 
     case 'atraso_2d':
-      return `Olá, ${dados.nomeAtleta}! Esperamos que esteja tudo bem. 🤝\n\nNotamos em nosso sistema que a mensalidade com vencimento em *${dataFormatada}* (*${valorFormatado}*) ainda consta como pendente.\n\n🔑 *Chave Pix:* ${pix}\n\nSe já efetuou o pagamento, nos envie o comprovante para regularizarmos. Qualquer dúvida estamos à disposição!`;
+      return `Olá, ${dados.nomeAtleta}! Esperamos que esteja tudo bem. 🤝\n\nNotamos em nosso sistema que a mensalidade com vencimento em *${dataFormatada}* (*${valorFormatado}*) ainda consta como pendente.\n\n${pixTexto}\n\nSe já efetuou o pagamento, nos envie o comprovante para regularizarmos. Qualquer dúvida estamos à disposição!`;
 
     case 'recibo':
       return `Olá, ${dados.nomeAtleta}! ✅\n\nConfirmamos o recebimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*. O comprovante foi anexado ao seu histórico.\n\nMuito obrigado e ótimos treinos! 🚀`;

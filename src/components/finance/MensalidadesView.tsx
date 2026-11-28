@@ -16,15 +16,17 @@ import {
   Eye,
   RotateCcw
 } from 'lucide-react';
-import { formatCurrency, formatDate, formatPhone, buildWhatsAppMessage, CHAVE_PIX_ASSESSORIA } from '@/lib/utils';
+import { formatCurrency, formatDate, formatPhone, buildWhatsAppMessage } from '@/lib/utils';
 import { BaixaModal } from './BaixaModal';
 import { ComprovanteModal } from './ComprovanteModal';
+import { PixConfig } from '@/types';
 
 interface MensalidadesViewProps {
   mensalidades: Mensalidade[];
   atletas: Atleta[];
   mesSelecionado: number;
   anoSelecionado: number;
+  pixConfig?: PixConfig;
   onChangeMes: (mes: number, ano: number) => void;
   onGerarMensalidades: (mes: number, ano: number) => void;
   onDarBaixa: (params: any) => void;
@@ -37,6 +39,7 @@ export function MensalidadesView({
   atletas,
   mesSelecionado,
   anoSelecionado,
+  pixConfig,
   onChangeMes,
   onGerarMensalidades,
   onDarBaixa,
@@ -90,7 +93,7 @@ export function MensalidadesView({
       nomeAtleta: m.atleta_nome || 'Atleta',
       valor: m.valor,
       dataVencimento: m.data_vencimento,
-      chavePix: CHAVE_PIX_ASSESSORIA,
+      pixConfig: pixConfig,
     });
 
     const cleanPhone = (m.atleta_whatsapp || '').replace(/\D/g, '');

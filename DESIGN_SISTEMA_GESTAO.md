@@ -192,5 +192,23 @@
   * **Régua de WhatsApp:** Novos atletas passam a integrar a régua automática de cobrança e lembretes preventivos.
 * **Idempotência & Blindagem de Pagamentos:** Cobranças com status `pago` nunca são sobrescritas ou alteradas; apenas cadastros pendentes são atualizados caso haja mudança de valor ou dia de vencimento.
 
+---
+
+### 12. Gestão Dinâmica da Chave Pix & Dados de Cobrança (Decision D16)
+* **Data:** 28/11/2026
+* **Contexto:** A chave Pix para recebimento de mensalidades constava pré-fixada no código (`11.9.5304-7051`), o que impossibilitava o gestor de alternar entre formatos de recebimento (Celular, CNPJ, E-mail) ou alterar o titular sem intervenção em código.
+* **Decisão:**
+  * **Tipagem & Estrutura:** Criada interface `PixConfig` com `tipo: 'Celular' | 'CNPJ' | 'E-mail'`, `chave: string` e `titular: string`.
+  * **Interface e Acesso:** Adicionado botão de engrenagem ⚙️ / *"Configurar Pix"* no Card do Disparador WhatsApp no menu lateral, abrindo o modal interativo `PixConfigModal`.
+  * **Templates de Cobrança WhatsApp:** A função `buildWhatsAppMessage` passa a ler e formatar dinamicamente a chave e o titular:
+    * `🔑 *Chave Pix ({tipo}):* {chave}`
+    * `👤 *Beneficiário:* {titular}`
+  * **Persistência Híbrida:** Gravado reativamente no `localStorage` com emissão do evento `zeze_storage_updated` e sincronização automática em background no banco Supabase.
+* **Alternativas Consideradas:**
+  * *Página dedicada de configurações gerais:* Descartada pelo princípio YAGNI para evitar telas vazias.
+  * *Card inline no Dashboard:* Descartada para preservar o espaço nobre das métricas e fluxo de caixa.
+* **Consequências Positivas:** Flexibilidade total para o administrador alternar chaves bancárias instantaneamente, com reflexo imediato nos disparos de cobrança do WhatsApp.
+
+
 
 

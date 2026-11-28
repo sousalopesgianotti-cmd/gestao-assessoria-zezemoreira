@@ -10,8 +10,10 @@ import {
   Activity,
   ShieldCheck,
   Smartphone,
-  ChevronRight
+  ChevronRight,
+  Settings
 } from 'lucide-react';
+import { PixConfig } from '@/types';
 
 export type TabType = 'dashboard' | 'atletas' | 'mensalidades' | 'despesas' | 'fechamento' | 'whatsapp';
 
@@ -21,6 +23,8 @@ interface SidebarProps {
   totalAtletas: number;
   totalAtrasadas: number;
   whatsAppConectado: boolean;
+  pixConfig?: PixConfig;
+  onOpenPixConfig?: () => void;
 }
 
 export function Sidebar({ 
@@ -28,7 +32,9 @@ export function Sidebar({
   setActiveTab, 
   totalAtletas, 
   totalAtrasadas, 
-  whatsAppConectado 
+  whatsAppConectado,
+  pixConfig,
+  onOpenPixConfig
 }: SidebarProps) {
   const menuItems: Array<{
     id: TabType;
@@ -129,7 +135,27 @@ export function Sidebar({
           </span>
         </div>
         <p className="text-[11px] font-mono text-slate-400">11 95304-7051</p>
-        <p className="text-[10px] text-slate-500 mt-1">Régua automática ativa 24/7</p>
+        <p className="text-[10px] text-slate-500 mt-0.5">Régua automática ativa 24/7</p>
+
+        {/* Chave Pix e Botão de Configuração */}
+        <div className="mt-2.5 pt-2 border-t border-slate-700/60 flex items-center justify-between">
+          <div className="min-w-0 pr-1.5">
+            <span className="text-[9px] uppercase font-semibold text-emerald-400 tracking-wider block">
+              Pix ({pixConfig?.tipo || 'Celular'})
+            </span>
+            <p className="text-[11px] font-mono text-slate-200 truncate font-medium" title={pixConfig?.chave}>
+              {pixConfig?.chave || '11 95304-7051'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenPixConfig}
+            className="p-1.5 rounded-lg bg-slate-700/80 hover:bg-emerald-600 text-slate-300 hover:text-white transition-all shadow-xs cursor-pointer"
+            title="Alterar Chave Pix & Cobrança"
+          >
+            <Settings className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* User / Admin Profile */}

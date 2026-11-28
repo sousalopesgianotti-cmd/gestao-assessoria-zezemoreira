@@ -14,9 +14,11 @@ import {
   Send, 
   RefreshCw,
   Clock,
-  Sparkles
+  Sparkles,
+  Settings
 } from 'lucide-react';
-import { formatPhone, formatDate, buildWhatsAppMessage, CHAVE_PIX_ASSESSORIA } from '@/lib/utils';
+import { formatPhone, formatDate, buildWhatsAppMessage } from '@/lib/utils';
+import { PixConfig } from '@/types';
 
 interface WhatsAppViewProps {
   conectado: boolean;
@@ -24,6 +26,8 @@ interface WhatsAppViewProps {
   disparos: DisparoWhatsApp[];
   mensalidades: Mensalidade[];
   atletas: Atleta[];
+  pixConfig?: PixConfig;
+  onOpenPixConfigModal?: () => void;
   onToggleConexao: () => void;
   onExecutarReguaAgora: () => void;
 }
@@ -34,10 +38,11 @@ export function WhatsAppView({
   disparos,
   mensalidades,
   atletas,
+  pixConfig,
+  onOpenPixConfigModal,
   onToggleConexao,
   onExecutarReguaAgora,
 }: WhatsAppViewProps) {
-  const [chavePix, setChavePix] = useState(CHAVE_PIX_ASSESSORIA);
   const [selectedTemplate, setSelectedTemplate] = useState<'prevencao_3d' | 'dia_vencimento' | 'atraso_2d' | 'recibo'>('prevencao_3d');
   const [isExecuting, setIsExecuting] = useState(false);
   const [showQrCodeModal, setShowQrCodeModal] = useState(false);
@@ -45,8 +50,8 @@ export function WhatsAppView({
   const previewMessage = buildWhatsAppMessage(selectedTemplate, {
     nomeAtleta: 'Carlos Eduardo Silveira',
     valor: 140.00,
-    dataVencimento: '2026-11-20',
-    chavePix: chavePix,
+    dataVencimento: '2026-12-10',
+    pixConfig: pixConfig,
   });
 
   const handleRunRegua = () => {
@@ -140,30 +145,44 @@ export function WhatsAppView({
         </div>
 
         {/* Configuração da Chave Pix */}
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4">
-          <div className="flex items-center gap-2">
-            <Key className="w-5 h-5 text-emerald-600" />
-            <h2 className="font-bold text-sm text-slate-900">Chave Pix da Cobrança</h2>
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-4 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <Key className="w-5 h-5 text-emerald-600" />
+                <h2 className="font-bold text-sm text-slate-900">Chave Pix da Cobrança</h2>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                {pixConfig?.tipo || 'Celular'}
+              </span>
+            </div>
+
+            <p className="text-xs text-slate-500">
+              Esta chave Pix é inserida automaticamente em todos os lembretes de cobrança enviados aos atletas:
+            </p>
           </div>
 
-          <p className="text-xs text-slate-500">
-            Esta chave Pix é inserida automaticamente em todos os lembretes enviados aos atletas:
-          </p>
-
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-700">Chave Pix Cadastrada</label>
-            <input
-              type="text"
-              value={chavePix}
-              onChange={(e) => setChavePix(e.target.value)}
-              className="w-full px-3 py-2 text-xs font-mono font-bold text-slate-800 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
-            />
+          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Chave Ativa</span>
+              <span className="text-xs font-mono font-bold text-emerald-700">{pixConfig?.chave || '11 95304-7051'}</span>
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-200/60 pt-1.5">
+              <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Titular</span>
+              <span className="text-xs text-slate-700 font-medium truncate max-w-[200px]" title={pixConfig?.titular}>
+                {pixConfig?.titular || 'Assessoria Zezé Moreira'}
+              </span>
+            </div>
           </div>
 
-          <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-100 text-[11px] text-emerald-900 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Configurada para: <strong>Assessoria Zezé Moreira — André Gianotti</strong></span>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenPixConfigModal}
+            className="w-full py-2.5 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+          >
+            <Settings className="w-4 h-4 text-emerald-600" />
+            <span>Alterar Chave Pix (Celular / CNPJ / E-mail)</span>
+          </button>
         </div>
       </div>
 

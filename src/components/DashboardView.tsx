@@ -16,14 +16,16 @@ import {
   Plus, 
   ExternalLink 
 } from 'lucide-react';
-import { formatCurrency, formatDate, formatPhone, buildWhatsAppMessage, CHAVE_PIX_ASSESSORIA } from '@/lib/utils';
+import { formatCurrency, formatDate, formatPhone, buildWhatsAppMessage } from '@/lib/utils';
 import { TabType } from './Sidebar';
+import { PixConfig } from '@/types';
 
 interface DashboardViewProps {
   atletas: Atleta[];
   mensalidades: Mensalidade[];
   despesas: Despesa[];
   resumo: ResumoFinanceiroMes;
+  pixConfig?: PixConfig;
   setActiveTab: (tab: TabType) => void;
   onDarBaixaRapida: (mensalidade: Mensalidade) => void;
 }
@@ -33,6 +35,7 @@ export function DashboardView({
   mensalidades,
   despesas,
   resumo,
+  pixConfig,
   setActiveTab,
   onDarBaixaRapida,
 }: DashboardViewProps) {
@@ -187,7 +190,7 @@ export function DashboardView({
                   nomeAtleta: m.atleta_nome || 'Atleta',
                   valor: m.valor,
                   dataVencimento: m.data_vencimento,
-                  chavePix: CHAVE_PIX_ASSESSORIA,
+                  pixConfig: pixConfig,
                 });
                 const waLink = `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(msg)}`;
 

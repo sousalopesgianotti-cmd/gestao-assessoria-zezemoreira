@@ -1,6 +1,12 @@
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes } from '@/types';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig } from '@/types';
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
+
+export const DEFAULT_PIX_CONFIG: PixConfig = {
+  tipo: 'Celular',
+  chave: '11 95304-7051',
+  titular: 'Assessoria Esportiva Zezé Moreira',
+};
 
 const STORAGE_KEYS = {
   PLANOS: 'zeze_moreira_planos_v3',
@@ -10,6 +16,7 @@ const STORAGE_KEYS = {
   DISPAROS: 'zeze_moreira_disparos_v3',
   WHATSAPP_STATUS: 'zeze_moreira_whatsapp_status_v3',
   MAX_MATRICULA: 'zeze_moreira_max_matricula_v3',
+  PIX_CONFIG: 'zeze_moreira_pix_config_v3',
 };
 
 function getStorageItem<T>(key: string, defaultValue: T): T {
@@ -558,6 +565,15 @@ export const DataService = {
       ultimaChecagem: new Date().toISOString(),
     };
     setStorageItem(STORAGE_KEYS.WHATSAPP_STATUS, status);
+  },
+
+  // --- CONFIGURAÇÃO CHAVE PIX & COBRANÇA ---
+  getPixConfig(): PixConfig {
+    return getStorageItem<PixConfig>(STORAGE_KEYS.PIX_CONFIG, DEFAULT_PIX_CONFIG);
+  },
+
+  setPixConfig(config: PixConfig): void {
+    setStorageItem(STORAGE_KEYS.PIX_CONFIG, config);
   },
 
   // --- RESUMO FINANCEIRO (DRE) ---
