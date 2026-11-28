@@ -209,6 +209,27 @@
   * *Card inline no Dashboard:* Descartada para preservar o espaço nobre das métricas e fluxo de caixa.
 * **Consequências Positivas:** Flexibilidade total para o administrador alternar chaves bancárias instantaneamente, com reflexo imediato nos disparos de cobrança do WhatsApp.
 
+---
+
+### 13. Varredura Inteligente da Régua com Janela de 3 Dias e Modal de Confirmação (Decision D17)
+* **Data:** 28/11/2026
+* **Contexto:** A ação "Executar Varredura da Régua Agora" notificava todos os atletas com mensalidades pendentes no mês de uma só vez, sem respeitar a proximidade temporal dos atletas com vencimentos mais distantes (ex: atletas que vencem no dia 20 ou 25 sendo avisados no início do mês), e sem uma etapa visual de confirmação/revisão antes dos envios.
+* **Decisão:**
+  * **Janela Inteligente de 3 Dias:** O algoritmo de varredura filtra de forma seletiva:
+    1. Atletas com vencimento entre `hoje` e `hoje + 3 dias corridos` (classificados como *A Vencer nos próximos 3 dias* ou *Vence Hoje*).
+    2. Atletas com vencimento anterior a `hoje` que permanecem pendentes (classificados como *Em Atraso*).
+    3. Atletas que já pagaram ou que vencem a 4 ou mais dias são preservados e blindados.
+  * **Modal de Confirmação (`ReguaConfirmModal`):**
+    * Apresenta a relação dos atletas elegíveis divididos em grupos visuais (*A Vencer* e *Em Atraso*).
+    * Inclui checkboxes individuais (marcados por padrão) para que o gestor possa desmarcar qualquer atleta pontualmente antes do disparo.
+    * Exibe métricas de atletas selecionados e valor total envolvido.
+  * **Hard Gate de Disparo:** O envio real via WhatsApp e o registro de auditoria só ocorrem após o clique explícito em *"Confirmar e Disparar"*.
+* **Alternativas Consideradas:**
+  * *Disparo cego direto:* Descartado pelo risco de notificar atletas com semanas de antecedência.
+  * *Alerta nativo do navegador (`confirm`):* Descartado por não permitir desmarcar atletas nem exibir dados formatados.
+* **Consequências Positivas:** Comunicação precisa, respeito ao ciclo individual de cada atleta, redução do risco de mensagens indevidas e controle absoluto nas mãos do gestor.
+
+
 
 
 

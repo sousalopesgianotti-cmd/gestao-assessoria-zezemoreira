@@ -98,3 +98,12 @@ export interface PixConfig {
   chave: string;
   titular: string;
 }
+
+export interface ItemVarredura {
+  mensalidade: Mensalidade;
+  tipoDisparo: 'prevencao_3d' | 'dia_vencimento' | 'atraso_2d';
+  categoriaPrazo: 'atrasado' | 'hoje' | 'a_vencer';
+  diasDiferenca: number;
+  descricaoPrazo: string;
+  selecionado: boolean;
+}

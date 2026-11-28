@@ -9,11 +9,12 @@ import { DespesasView } from '@/components/finance/DespesasView';
 import { FechamentoMensalView } from '@/components/finance/FechamentoMensalView';
 import { WhatsAppView } from '@/components/whatsapp/WhatsAppView';
 import { PixConfigModal } from '@/components/whatsapp/PixConfigModal';
+import { ReguaConfirmModal } from '@/components/whatsapp/ReguaConfirmModal';
 import { BaixaModal } from '@/components/finance/BaixaModal';
 import { AthleteCardModal } from '@/components/athletes/AthleteCardModal';
 import { DataService, DEFAULT_PIX_CONFIG } from '@/lib/storage';
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig } from '@/types';
-import { buildWhatsAppMessage } from '@/lib/utils';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura } from '@/types';
+import { buildWhatsAppMessage, calcularItensVarreduraRegua } from '@/lib/utils';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
@@ -48,6 +49,10 @@ export default function Home() {
   // Configuração da Chave Pix & Cobrança
   const [pixConfig, setPixConfig] = useState<PixConfig>(DEFAULT_PIX_CONFIG);
   const [isPixModalOpen, setIsPixModalOpen] = useState<boolean>(false);
+
+  // Modal de Confirmação da Varredura Inteligente da Régua (Decision D17)
+  const [itensVarredura, setItensVarredura] = useState<ItemVarredura[]>([]);
+  const [isReguaModalOpen, setIsReguaModalOpen] = useState<boolean>(false);
 
   // Modal de Baixa Rápida a partir do Dashboard
   const [mensalidadeRapida, setMensalidadeRapida] = useState<Mensalidade | null>(null);
@@ -180,19 +185,21 @@ export default function Home() {
     loadData();
   };
 
-  const handleExecutarReguaAgora = () => {
+  // Aciona a Varredura Inteligente com Janela de 3 Dias (abre modal de confirmação)
+  const handleAbrirVarreduraRegua = () => {
+    setIsReguaModalOpen(true);
+  };
+
+  // Executa os disparos somente após confirmação do Administrador (Decision D17)
+  const handleConfirmarDisparoRegua = (itensParaEnviar: ItemVarredura[]) => {
     let count = 0;
-    mensalidades.forEach(m => {
-      if (m.status === 'atrasado' && m.atleta_whatsapp) {
-        handleDispararWhatsApp(m, 'atraso_2d');
-        count++;
-      } else if (m.status === 'pendente' && m.atleta_whatsapp) {
-        handleDispararWhatsApp(m, 'prevencao_3d');
-        count++;
-      }
+    itensParaEnviar.forEach(item => {
+      handleDispararWhatsApp(item.mensalidade, item.tipoDisparo);
+      count++;
     });
 
-    alert(`Régua automática executada com sucesso! ${count} notificação(ões) enviada(s) aos atletas.`);
+    setIsReguaModalOpen(false);
+    alert(`Varredura da régua concluída com sucesso! ${count} notificação(ões) enviada(s) aos atletas.`);
     loadData();
   };
 
@@ -288,9 +295,17 @@ export default function Home() {
             pixConfig={pixConfig}
             onOpenPixConfigModal={() => setIsPixModalOpen(true)}
             onToggleConexao={handleToggleWhatsApp}
-            onExecutarReguaAgora={handleExecutarReguaAgora}
+            onExecutarReguaAgora={handleAbrirVarreduraRegua}
           />
         )}
+
+        {/* Modal de Confirmação da Varredura Inteligente da Régua (Decision D17) */}
+        <ReguaConfirmModal
+          isOpen={isReguaModalOpen}
+          onClose={() => setIsReguaModalOpen(false)}
+          mensalidadesDoMes={mensalidades}
+          onConfirmarDisparo={handleConfirmarDisparoRegua}
+        />
 
         {/* Modal de Configuração da Chave Pix & Cobrança */}
         <PixConfigModal

@@ -42,7 +42,7 @@ export function formatPhone(phone: string): string {
   return phone;
 }
 
-import { PixConfig } from '@/types';
+import { PixConfig, Mensalidade, ItemVarredura } from '@/types';
 
 export const CHAVE_PIX_ASSESSORIA = "11 95304-7051"; // Chave Pix padrão do administrador
 export const NOME_ASSESSORIA = "Assessoria Zezé Moreira";
@@ -98,4 +98,68 @@ export function buildWhatsAppMessage(
     case 'recibo':
       return `Olá, ${dados.nomeAtleta}! ✅\n\nConfirmamos o recebimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*. O comprovante foi anexado ao seu histórico.\n\nMuito obrigado e ótimos treinos! 🚀`;
   }
+}
+
+/**
+ * Filtra as mensalidades elegíveis para a Varredura da Régua (Decision D17):
+ * - Vencimento nos próximos 3 dias corridos (0 a +3 dias)
+ * - Vencimentos anteriores a hoje com status pendente/atrasado
+ * - Ignora mensalidades com status 'pago' ou sem WhatsApp
+ */
+export function calcularItensVarreduraRegua(
+  mensalidades: Mensalidade[],
+  dataReferencia: Date = new Date()
+): ItemVarredura[] {
+  const hoje = new Date(
+    dataReferencia.getFullYear(),
+    dataReferencia.getMonth(),
+    dataReferencia.getDate()
+  );
+
+  const elegiveis: ItemVarredura[] = [];
+
+  for (const m of mensalidades) {
+    if (m.status === 'pago') continue;
+    if (!m.atleta_whatsapp || m.atleta_whatsapp.trim() === '') continue;
+
+    const [anoStr, mesStr, diaStr] = m.data_vencimento.split('T')[0].split('-');
+    if (!anoStr || !mesStr || !diaStr) continue;
+
+    const vencimento = new Date(Number(anoStr), Number(mesStr) - 1, Number(diaStr));
+    const diffMs = vencimento.getTime() - hoje.getTime();
+    const diffDias = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+    if (diffDias < 0) {
+      const diasAtraso = Math.abs(diffDias);
+      elegiveis.push({
+        mensalidade: m,
+        tipoDisparo: 'atraso_2d',
+        categoriaPrazo: 'atrasado',
+        diasDiferenca: diffDias,
+        descricaoPrazo: diasAtraso === 1 ? 'Venceu ontem' : `Atrasado há ${diasAtraso} dias`,
+        selecionado: true,
+      });
+    } else if (diffDias === 0) {
+      elegiveis.push({
+        mensalidade: m,
+        tipoDisparo: 'dia_vencimento',
+        categoriaPrazo: 'hoje',
+        diasDiferenca: 0,
+        descricaoPrazo: 'Vence Hoje',
+        selecionado: true,
+      });
+    } else if (diffDias >= 1 && diffDias <= 3) {
+      elegiveis.push({
+        mensalidade: m,
+        tipoDisparo: 'prevencao_3d',
+        categoriaPrazo: 'a_vencer',
+        diasDiferenca: diffDias,
+        descricaoPrazo: diffDias === 1 ? 'Vence amanhã' : `Vence em ${diffDias} dias`,
+        selecionado: true,
+      });
+    }
+  }
+
+  // Ordena por urgência: primeiro os mais atrasados, depois hoje, depois os próximos
+  return elegiveis.sort((a, b) => a.diasDiferenca - b.diasDiferenca);
 }
