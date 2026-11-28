@@ -1,5 +1,6 @@
 import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes } from '@/types';
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS } from './mock-data';
+import { supabase, isSupabaseConfigured } from './supabase';
 
 const STORAGE_KEYS = {
   PLANOS: 'zeze_moreira_planos_v3',
@@ -33,6 +34,43 @@ function setStorageItem<T>(key: string, value: T): void {
 }
 
 export const DataService = {
+  // --- SINCRONIZAÇÃO EM NUVEM (SUPABASE) ---
+  async sincronizarComSupabase(): Promise<boolean> {
+    if (!isSupabaseConfigured || !supabase) return false;
+    try {
+      const [resAtletas, resPlanos, resMensalidades, resDespesas] = await Promise.all([
+        supabase.from('atletas').select('*').order('matricula', { ascending: true }),
+        supabase.from('planos').select('*'),
+        supabase.from('mensalidades').select('*'),
+        supabase.from('despesas').select('*')
+      ]);
+
+      let alterou = false;
+      if (resAtletas.data && resAtletas.data.length > 0) {
+        setStorageItem(STORAGE_KEYS.ATLETAS, resAtletas.data);
+        const maxMat = resAtletas.data.reduce((max: number, a: any) => Math.max(max, a.matricula || 0), 0);
+        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, maxMat);
+        alterou = true;
+      }
+      if (resPlanos.data && resPlanos.data.length > 0) {
+        setStorageItem(STORAGE_KEYS.PLANOS, resPlanos.data);
+        alterou = true;
+      }
+      if (resMensalidades.data && resMensalidades.data.length > 0) {
+        setStorageItem(STORAGE_KEYS.MENSALIDADES, resMensalidades.data);
+        alterou = true;
+      }
+      if (resDespesas.data && resDespesas.data.length > 0) {
+        setStorageItem(STORAGE_KEYS.DESPESAS, resDespesas.data);
+        alterou = true;
+      }
+      return alterou;
+    } catch (err) {
+      console.warn('Sincronização em nuvem Supabase em background:', err);
+      return false;
+    }
+  },
+
   // --- PLANOS ---
   getPlanos(): Plano[] {
     return getStorageItem<Plano[]>(STORAGE_KEYS.PLANOS, INITIAL_PLANOS);
@@ -104,6 +142,27 @@ export const DataService = {
 
     setStorageItem(STORAGE_KEYS.ATLETAS, atletas);
 
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('atletas').upsert({
+        id: updated.id,
+        matricula: updated.matricula,
+        nome: updated.nome,
+        cpf: updated.cpf,
+        email: updated.email,
+        whatsapp: updated.whatsapp,
+        data_ingresso: updated.data_ingresso,
+        dia_vencimento: updated.dia_vencimento,
+        plano_id: updated.plano_id,
+        valor_mensalidade: updated.valor_mensalidade,
+        forma_pagamento_preferencial: updated.forma_pagamento_preferencial,
+        status: updated.status,
+        observacoes: updated.observacoes,
+      }).then(({ error }) => {
+        if (error) console.error('Erro ao sincronizar atleta no Supabase:', error);
+      });
+    }
+
     // Sincroniza imediatamente o ciclo oficial aberto (Dezembro/2026) e quaisquer outros ciclos abertos
     this.sincronizarMensalidadesDoCiclo(12, 2026);
 
@@ -118,6 +177,13 @@ export const DataService = {
     const novoStatus = atletas[index].status === 'ativo' ? 'inativo' : 'ativo';
     atletas[index].status = novoStatus;
     setStorageItem(STORAGE_KEYS.ATLETAS, atletas);
+
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('atletas').update({ status: novoStatus }).eq('id', id).then(({ error }) => {
+        if (error) console.error('Erro ao atualizar status no Supabase:', error);
+      });
+    }
 
     // Se reativou o atleta, assegura sua cobrança no ciclo aberto
     if (novoStatus === 'ativo') {
@@ -139,6 +205,13 @@ export const DataService = {
     }
     const filtrados = atletas.filter(a => a.id !== id);
     setStorageItem(STORAGE_KEYS.ATLETAS, filtrados);
+
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('atletas').delete().eq('id', id).then(({ error }) => {
+        if (error) console.error('Erro ao deletar atleta no Supabase:', error);
+      });
+    }
 
     // Remove mensalidades pendentes do atleta excluído para manter integridade contábil
     const mensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
@@ -322,6 +395,20 @@ export const DataService = {
     list[index] = mensalidade;
     setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
 
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('mensalidades').update({
+        status: 'pago',
+        data_pagamento: mensalidade.data_pagamento,
+        forma_pagamento: mensalidade.forma_pagamento,
+        comprovante_url: mensalidade.comprovante_url,
+        comprovante_nome: mensalidade.comprovante_nome,
+        observacoes: mensalidade.observacoes,
+      }).eq('id', params.id).then(({ error }) => {
+        if (error) console.error('Erro ao dar baixa no Supabase:', error);
+      });
+    }
+
     // Registra envio automático de recibo se houver WhatsApp
     if (mensalidade.atleta_whatsapp) {
       this.registrarDisparo({
@@ -352,6 +439,18 @@ export const DataService = {
     list[index].comprovante_nome = undefined;
 
     setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
+
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('mensalidades').update({
+        status: 'pendente',
+        data_pagamento: null,
+        comprovante_url: null,
+        comprovante_nome: null,
+      }).eq('id', id).then(({ error }) => {
+        if (error) console.error('Erro ao cancelar baixa no Supabase:', error);
+      });
+    }
   },
 
   // --- DESPESAS ---
@@ -384,12 +483,27 @@ export const DataService = {
     }
 
     setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
+
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('despesas').upsert(updated).then(({ error }) => {
+        if (error) console.error('Erro ao salvar despesa no Supabase:', error);
+      });
+    }
+
     return updated;
   },
 
   deleteDespesa(id: string): void {
     const despesas = this.getDespesas().filter(d => d.id !== id);
     setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
+
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('despesas').delete().eq('id', id).then(({ error }) => {
+        if (error) console.error('Erro ao deletar despesa no Supabase:', error);
+      });
+    }
   },
 
   // --- DISPAROS WHATSAPP ---
@@ -406,6 +520,25 @@ export const DataService = {
     };
     disparos.unshift(novo);
     setStorageItem(STORAGE_KEYS.DISPAROS, disparos);
+
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('disparos_whatsapp').insert({
+        id: novo.id,
+        mensalidade_id: novo.mensalidade_id,
+        atleta_id: novo.atleta_id,
+        atleta_nome: novo.atleta_nome,
+        numero_destino: novo.numero_destino,
+        tipo_lembrete: novo.tipo_lembrete,
+        mensagem: novo.mensagem,
+        status_envio: novo.status_envio,
+        erro: novo.erro,
+        enviado_em: novo.enviado_em,
+      }).then(({ error }) => {
+        if (error) console.error('Erro ao registrar disparo no Supabase:', error);
+      });
+    }
+
     return novo;
   },
 

@@ -72,6 +72,13 @@ export default function Home() {
   useEffect(() => {
     loadData();
 
+    // Sincroniza do Supabase na inicialização caso configurado
+    DataService.sincronizarComSupabase().then(alterou => {
+      if (alterou) {
+        loadData();
+      }
+    });
+
     const handleStorageChange = () => {
       loadData();
     };
