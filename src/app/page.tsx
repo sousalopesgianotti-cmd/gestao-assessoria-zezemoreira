@@ -1,0 +1,286 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { Sidebar, TabType } from '@/components/Sidebar';
+import { DashboardView } from '@/components/DashboardView';
+import { AthleteList } from '@/components/athletes/AthleteList';
+import { MensalidadesView } from '@/components/finance/MensalidadesView';
+import { DespesasView } from '@/components/finance/DespesasView';
+import { FechamentoMensalView } from '@/components/finance/FechamentoMensalView';
+import { WhatsAppView } from '@/components/whatsapp/WhatsAppView';
+import { BaixaModal } from '@/components/finance/BaixaModal';
+import { AthleteCardModal } from '@/components/athletes/AthleteCardModal';
+import { DataService } from '@/lib/storage';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes } from '@/types';
+import { buildWhatsAppMessage, CHAVE_PIX_ASSESSORIA } from '@/lib/utils';
+
+export default function Home() {
+  const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  
+  // Mês e Ano de navegação (Início oficial das cobranças em Dezembro/2026)
+  const [mesSelecionado, setMesSelecionado] = useState<number>(12);
+  const [anoSelecionado, setAnoSelecionado] = useState<number>(2026);
+
+  // Estados dos Dados
+  const [planos, setPlanos] = useState<Plano[]>([]);
+  const [atletas, setAtletas] = useState<Atleta[]>([]);
+  const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
+  const [despesas, setDespesas] = useState<Despesa[]>([]);
+  const [disparos, setDisparos] = useState<DisparoWhatsApp[]>([]);
+  const [whatsAppStatus, setWhatsAppStatus] = useState({
+    conectado: true,
+    numero: '11 95304-7051',
+    ultimaChecagem: new Date().toISOString(),
+  });
+  const [resumo, setResumo] = useState<ResumoFinanceiroMes>({
+    mes: 12,
+    ano: 2026,
+    total_previsto: 0,
+    total_recebido: 0,
+    total_pendente: 0,
+    total_atrasado: 0,
+    total_despesas: 0,
+    saldo_liquido: 0,
+    taxa_inadimplencia_percentual: 0,
+  });
+
+  // Modal de Baixa Rápida a partir do Dashboard
+  const [mensalidadeRapida, setMensalidadeRapida] = useState<Mensalidade | null>(null);
+
+  // Modal de Credencial pós-cadastro (Validação do Administrador)
+  const [atletaParaCardPosCadastro, setAtletaParaCardPosCadastro] = useState<Atleta | null>(null);
+
+  // Recarrega todos os dados do DataService
+  const loadData = () => {
+    const pl = DataService.getPlanos();
+    const atl = DataService.getAtletas();
+    const mens = DataService.getMensalidades(mesSelecionado, anoSelecionado);
+    const desp = DataService.getDespesas(mesSelecionado, anoSelecionado);
+    const disp = DataService.getDisparos();
+    const wa = DataService.getWhatsAppStatus();
+    const res = DataService.getResumoMes(mesSelecionado, anoSelecionado);
+
+    setPlanos(pl);
+    setAtletas(atl);
+    setMensalidades(mens);
+    setDespesas(desp);
+    setDisparos(disp);
+    setWhatsAppStatus(wa);
+    setResumo(res);
+  };
+
+  useEffect(() => {
+    loadData();
+
+    const handleStorageChange = () => {
+      loadData();
+    };
+
+    window.addEventListener('zeze_storage_updated', handleStorageChange);
+    return () => {
+      window.removeEventListener('zeze_storage_updated', handleStorageChange);
+    };
+  }, [mesSelecionado, anoSelecionado]);
+
+  // Handlers Atletas
+  const handleSaveAtleta = (atletaData: Omit<Atleta, 'id'> & { id?: string }) => {
+    const isNew = !atletaData.id;
+    const saved = DataService.saveAtleta(atletaData);
+    loadData();
+    if (isNew) {
+      setAtletaParaCardPosCadastro(saved);
+    }
+  };
+
+  const handleDeleteAtleta = (id: string) => {
+    DataService.deleteAtleta(id);
+    loadData();
+  };
+
+  const handleToggleStatusAtleta = (id: string) => {
+    DataService.toggleStatusAtleta(id);
+    loadData();
+  };
+
+  const handleImportAtletas = (novosAtletas: any[]) => {
+    const qtd = DataService.importarAtletasEmLote(novosAtletas);
+    alert(`Sucesso! ${qtd} atleta(s) foram importados para a Assessoria Zezé Moreira.`);
+    loadData();
+  };
+
+  // Handlers Mensalidades
+  const handleGerarMensalidades = (mes: number, ano: number) => {
+    DataService.gerarMensalidadesDoMes(mes, ano);
+    loadData();
+    alert(`Mensalidades de ${mes}/${ano} sincronizadas com sucesso para os atletas ativos!`);
+  };
+
+  const handleDarBaixa = (params: any) => {
+    DataService.darBaixaMensalidade(params);
+    loadData();
+  };
+
+  const handleCancelarBaixa = (id: string) => {
+    DataService.cancelarBaixa(id);
+    loadData();
+  };
+
+  // Handlers Despesas
+  const handleSaveDespesa = (despesaData: Omit<Despesa, 'id'> & { id?: string }) => {
+    DataService.saveDespesa(despesaData);
+    loadData();
+  };
+
+  const handleDeleteDespesa = (id: string) => {
+    DataService.deleteDespesa(id);
+    loadData();
+  };
+
+  // Handlers WhatsApp
+  const handleToggleWhatsApp = () => {
+    DataService.setWhatsAppStatus(!whatsAppStatus.conectado);
+    loadData();
+  };
+
+  const handleDispararWhatsApp = (m: Mensalidade, tipo: any) => {
+    DataService.registrarDisparo({
+      mensalidade_id: m.id,
+      atleta_id: m.atleta_id,
+      atleta_nome: m.atleta_nome || 'Atleta',
+      numero_destino: m.atleta_whatsapp || '11999999999',
+      tipo_lembrete: tipo,
+      mensagem: buildWhatsAppMessage(tipo, {
+        nomeAtleta: m.atleta_nome || 'Atleta',
+        valor: m.valor,
+        dataVencimento: m.data_vencimento,
+        chavePix: CHAVE_PIX_ASSESSORIA,
+      }),
+      status_envio: 'sucesso',
+    });
+    loadData();
+  };
+
+  const handleExecutarReguaAgora = () => {
+    let count = 0;
+    mensalidades.forEach(m => {
+      if (m.status === 'atrasado' && m.atleta_whatsapp) {
+        handleDispararWhatsApp(m, 'atraso_2d');
+        count++;
+      } else if (m.status === 'pendente' && m.atleta_whatsapp) {
+        handleDispararWhatsApp(m, 'prevencao_3d');
+        count++;
+      }
+    });
+
+    alert(`Régua automática executada com sucesso! ${count} notificação(ões) enviada(s) aos atletas.`);
+    loadData();
+  };
+
+  const totalAtrasadas = mensalidades.filter(m => m.status === 'atrasado').length;
+
+  return (
+    <div className="flex min-h-screen bg-slate-50 font-sans">
+      {/* Sidebar Lateral */}
+      <Sidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        totalAtletas={atletas.length}
+        totalAtrasadas={totalAtrasadas}
+        whatsAppConectado={whatsAppStatus.conectado}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-1 p-6 md:p-8 max-w-7xl mx-auto overflow-y-auto">
+        {activeTab === 'dashboard' && (
+          <DashboardView
+            atletas={atletas}
+            mensalidades={mensalidades}
+            despesas={despesas}
+            resumo={resumo}
+            setActiveTab={setActiveTab}
+            onDarBaixaRapida={(m) => setMensalidadeRapida(m)}
+          />
+        )}
+
+        {activeTab === 'atletas' && (
+          <AthleteList
+            atletas={atletas}
+            planos={planos}
+            onSaveAtleta={handleSaveAtleta}
+            onDeleteAtleta={handleDeleteAtleta}
+            onToggleStatusAtleta={handleToggleStatusAtleta}
+            onImportAtletas={handleImportAtletas}
+          />
+        )}
+
+        {activeTab === 'mensalidades' && (
+          <MensalidadesView
+            mensalidades={mensalidades}
+            atletas={atletas}
+            mesSelecionado={mesSelecionado}
+            anoSelecionado={anoSelecionado}
+            onChangeMes={(mes, ano) => {
+              setMesSelecionado(mes);
+              setAnoSelecionado(ano);
+            }}
+            onGerarMensalidades={handleGerarMensalidades}
+            onDarBaixa={handleDarBaixa}
+            onCancelarBaixa={handleCancelarBaixa}
+            onDispararWhatsApp={handleDispararWhatsApp}
+          />
+        )}
+
+        {activeTab === 'despesas' && (
+          <DespesasView
+            despesas={despesas}
+            mesSelecionado={mesSelecionado}
+            anoSelecionado={anoSelecionado}
+            onSaveDespesa={handleSaveDespesa}
+            onDeleteDespesa={handleDeleteDespesa}
+          />
+        )}
+
+        {activeTab === 'fechamento' && (
+          <FechamentoMensalView
+            resumo={resumo}
+            mensalidades={mensalidades}
+            despesas={despesas}
+            mesSelecionado={mesSelecionado}
+            anoSelecionado={anoSelecionado}
+            onChangeMes={(mes, ano) => {
+              setMesSelecionado(mes);
+              setAnoSelecionado(ano);
+            }}
+          />
+        )}
+
+        {activeTab === 'whatsapp' && (
+          <WhatsAppView
+            conectado={whatsAppStatus.conectado}
+            numero={whatsAppStatus.numero}
+            disparos={disparos}
+            mensalidades={mensalidades}
+            atletas={atletas}
+            onToggleConexao={handleToggleWhatsApp}
+            onExecutarReguaAgora={handleExecutarReguaAgora}
+          />
+        )}
+
+        {/* Modal de Baixa Rápida aberto a partir do Dashboard */}
+        <BaixaModal
+          isOpen={Boolean(mensalidadeRapida)}
+          onClose={() => setMensalidadeRapida(null)}
+          mensalidade={mensalidadeRapida}
+          onConfirmBaixa={handleDarBaixa}
+        />
+
+        {/* Modal de Validação do Card/Credencial Pós-Cadastro */}
+        <AthleteCardModal
+          isOpen={Boolean(atletaParaCardPosCadastro)}
+          onClose={() => setAtletaParaCardPosCadastro(null)}
+          atleta={atletaParaCardPosCadastro}
+        />
+      </main>
+    </div>
+  );
+}

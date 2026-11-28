@@ -1,0 +1,464 @@
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes } from '@/types';
+import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS } from './mock-data';
+
+const STORAGE_KEYS = {
+  PLANOS: 'zeze_moreira_planos_v3',
+  ATLETAS: 'zeze_moreira_atletas_v3',
+  MENSALIDADES: 'zeze_moreira_mensalidades_v3',
+  DESPESAS: 'zeze_moreira_despesas_v3',
+  DISPAROS: 'zeze_moreira_disparos_v3',
+  WHATSAPP_STATUS: 'zeze_moreira_whatsapp_status_v3',
+  MAX_MATRICULA: 'zeze_moreira_max_matricula_v3',
+};
+
+function getStorageItem<T>(key: string, defaultValue: T): T {
+  if (typeof window === 'undefined') return defaultValue;
+  try {
+    const item = localStorage.getItem(key);
+    return item ? JSON.parse(item) : defaultValue;
+  } catch (error) {
+    console.error(`Erro ao ler localStorage ${key}:`, error);
+    return defaultValue;
+  }
+}
+
+function setStorageItem<T>(key: string, value: T): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    window.dispatchEvent(new Event('zeze_storage_updated'));
+  } catch (error) {
+    console.error(`Erro ao salvar localStorage ${key}:`, error);
+  }
+}
+
+export const DataService = {
+  // --- PLANOS ---
+  getPlanos(): Plano[] {
+    return getStorageItem<Plano[]>(STORAGE_KEYS.PLANOS, INITIAL_PLANOS);
+  },
+
+  // --- ATLETAS ---
+  getAtletas(): Atleta[] {
+    const list = getStorageItem<Atleta[]>(STORAGE_KEYS.ATLETAS, INITIAL_ATLETAS);
+    // Garante que todos os atletas oficiais do INITIAL_ATLETAS estejam integrados na base
+    let alterado = false;
+    INITIAL_ATLETAS.forEach(init => {
+      const existe = list.some(
+        a => a.matricula === init.matricula || 
+             (a.cpf && init.cpf && a.cpf.replace(/\D/g, '') === init.cpf.replace(/\D/g, ''))
+      );
+      if (!existe) {
+        list.push(init);
+        alterado = true;
+      }
+    });
+
+    if (alterado) {
+      setStorageItem(STORAGE_KEYS.ATLETAS, list);
+    }
+
+    const currentMax = list.reduce((max, a) => Math.max(max, a.matricula || 0), 0);
+    const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
+    if (currentMax > highestRegistered) {
+      setStorageItem(STORAGE_KEYS.MAX_MATRICULA, currentMax);
+    }
+
+    return list;
+  },
+
+  saveAtleta(atleta: Omit<Atleta, 'id'> & { id?: string }): Atleta {
+    const atletas = this.getAtletas();
+    let updated: Atleta;
+
+    if (atleta.id) {
+      // Atualização de cadastro existente: preserva a matrícula original
+      const index = atletas.findIndex(a => a.id === atleta.id);
+      if (index >= 0) {
+        const matriculaOriginal = atletas[index].matricula;
+        updated = {
+          ...atleta,
+          matricula: atleta.matricula || matriculaOriginal,
+        } as Atleta;
+        atletas[index] = updated;
+      } else {
+        updated = atleta as Atleta;
+        atletas.push(updated);
+      }
+    } else {
+      // Novo Atleta: busca o maior número de matrícula e incrementa (nunca reutiliza)
+      const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
+      const currentMaxInList = atletas.reduce((max, a) => Math.max(max, a.matricula || 0), 0);
+      const nextMatricula = Math.max(highestRegistered, currentMaxInList, 34) + 1;
+
+      setStorageItem(STORAGE_KEYS.MAX_MATRICULA, nextMatricula);
+
+      updated = {
+        ...atleta,
+        id: `atl-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        matricula: nextMatricula,
+        created_at: new Date().toISOString(),
+      } as Atleta;
+      atletas.push(updated);
+    }
+
+    setStorageItem(STORAGE_KEYS.ATLETAS, atletas);
+
+    // Sincroniza imediatamente o ciclo oficial aberto (Dezembro/2026) e quaisquer outros ciclos abertos
+    this.sincronizarMensalidadesDoCiclo(12, 2026);
+
+    return updated;
+  },
+
+  toggleStatusAtleta(id: string): Atleta | null {
+    const atletas = this.getAtletas();
+    const index = atletas.findIndex(a => a.id === id);
+    if (index === -1) return null;
+
+    const novoStatus = atletas[index].status === 'ativo' ? 'inativo' : 'ativo';
+    atletas[index].status = novoStatus;
+    setStorageItem(STORAGE_KEYS.ATLETAS, atletas);
+
+    // Se reativou o atleta, assegura sua cobrança no ciclo aberto
+    if (novoStatus === 'ativo') {
+      this.sincronizarMensalidadesDoCiclo(12, 2026);
+    }
+
+    return atletas[index];
+  },
+
+  deleteAtleta(id: string): void {
+    const atletas = this.getAtletas();
+    const atleta = atletas.find(a => a.id === id);
+    if (atleta) {
+      // Garante que o contador nunca regrida para que a matrícula fique aposentada
+      const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
+      if (atleta.matricula >= highestRegistered) {
+        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, atleta.matricula);
+      }
+    }
+    const filtrados = atletas.filter(a => a.id !== id);
+    setStorageItem(STORAGE_KEYS.ATLETAS, filtrados);
+
+    // Remove mensalidades pendentes do atleta excluído para manter integridade contábil
+    const mensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+    const mensalidadesFiltradas = mensalidades.filter(m => m.atleta_id !== id || m.status === 'pago');
+    setStorageItem(STORAGE_KEYS.MENSALIDADES, mensalidadesFiltradas);
+  },
+
+  getHistoricoFinanceiroAtleta(atletaId: string): {
+    mensalidades: Mensalidade[];
+    totalPago: number;
+    totalPendente: number;
+    totalAtrasado: number;
+    saldoDevedor: number;
+  } {
+    const todas = this.getMensalidades();
+    const doAtleta = todas.filter(m => m.atleta_id === atletaId);
+
+    const totalPago = doAtleta.filter(m => m.status === 'pago').reduce((acc, m) => acc + m.valor, 0);
+    const totalPendente = doAtleta.filter(m => m.status === 'pendente').reduce((acc, m) => acc + m.valor, 0);
+    const totalAtrasado = doAtleta.filter(m => m.status === 'atrasado').reduce((acc, m) => acc + m.valor, 0);
+    const saldoDevedor = totalAtrasado + totalPendente;
+
+    return {
+      mensalidades: doAtleta,
+      totalPago,
+      totalPendente,
+      totalAtrasado,
+      saldoDevedor,
+    };
+  },
+
+  importarAtletasEmLote(novosAtletas: Array<Partial<Atleta> & { nome: string; whatsapp: string }>): number {
+    const atuais = this.getAtletas();
+    const planos = this.getPlanos();
+    const planoPadrao = planos[0] || INITIAL_PLANOS[0];
+
+    const adicionados: Atleta[] = novosAtletas.map((item, idx) => ({
+      id: `atl-import-${Date.now()}-${idx}`,
+      nome: item.nome.trim(),
+      cpf: item.cpf || '',
+      email: item.email || '',
+      whatsapp: (item.whatsapp || '').replace(/\D/g, ''),
+      data_ingresso: item.data_ingresso || new Date().toISOString().split('T')[0],
+      dia_vencimento: Number(item.dia_vencimento) || 10,
+      plano_id: item.plano_id || planoPadrao.id,
+      plano_nome: item.plano_nome || planoPadrao.nome,
+      valor_mensalidade: Number(item.valor_mensalidade) || planoPadrao.valor_base,
+      forma_pagamento_preferencial: (item.forma_pagamento_preferencial as any) || 'Pix',
+      status: 'ativo',
+      observacoes: item.observacoes || 'Importado via lista',
+      created_at: new Date().toISOString(),
+    }));
+
+    setStorageItem(STORAGE_KEYS.ATLETAS, [...adicionados, ...atuais]);
+    this.sincronizarMensalidadesDoCiclo(12, 2026);
+    return adicionados.length;
+  },
+
+  // --- MENSALIDADES ---
+  sincronizarMensalidadesDoCiclo(mes: number, ano: number): Mensalidade[] {
+    // Não gera cobrança para meses anteriores a dezembro de 2026 (regra oficial de início em 12/2026)
+    if (ano < 2026 || (ano === 2026 && mes < 12)) {
+      const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+      return todas.filter(m => m.mes_referencia === mes && m.ano_referencia === ano);
+    }
+
+    const todasMensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+    const atletasAtivos = this.getAtletas().filter(a => a.status === 'ativo');
+    let alterado = false;
+
+    const mesFormatado = String(mes).padStart(2, '0');
+    const hoje = new Date().toISOString().split('T')[0];
+
+    atletasAtivos.forEach(atleta => {
+      // Localiza a mensalidade pelo atleta_id ou pelo nome exato (se cadastrado sem id fixo)
+      const idx = todasMensalidades.findIndex(
+        m => (m.atleta_id === atleta.id || (atleta.nome && m.atleta_nome === atleta.nome)) &&
+             m.mes_referencia === mes &&
+             m.ano_referencia === ano
+      );
+
+      const dia = String(Math.min(atleta.dia_vencimento || 10, 28)).padStart(2, '0');
+      const dataVenc = `${ano}-${mesFormatado}-${dia}`;
+
+      if (idx === -1) {
+        // Nova mensalidade para o atleta ativo no ciclo
+        const status = dataVenc < hoje ? 'atrasado' : 'pendente';
+        todasMensalidades.push({
+          id: `mens-${atleta.id}-${ano}-${mes}`,
+          atleta_id: atleta.id,
+          atleta_nome: atleta.nome,
+          atleta_whatsapp: atleta.whatsapp,
+          mes_referencia: mes,
+          ano_referencia: ano,
+          valor: atleta.valor_mensalidade,
+          data_vencimento: dataVenc,
+          status: status,
+          forma_pagamento: atleta.forma_pagamento_preferencial || 'Pix',
+          created_at: new Date().toISOString(),
+        });
+        alterado = true;
+      } else {
+        // Atualiza dados cadastrais caso estejam pendentes/atrasados (preserva se já estiver pago)
+        const existente = todasMensalidades[idx];
+        if (existente.status !== 'pago') {
+          let mudou = false;
+          if (existente.atleta_id !== atleta.id) {
+            existente.atleta_id = atleta.id;
+            mudou = true;
+          }
+          if (existente.atleta_nome !== atleta.nome) {
+            existente.atleta_nome = atleta.nome;
+            mudou = true;
+          }
+          if (existente.atleta_whatsapp !== atleta.whatsapp) {
+            existente.atleta_whatsapp = atleta.whatsapp;
+            mudou = true;
+          }
+          if (existente.valor !== atleta.valor_mensalidade) {
+            existente.valor = atleta.valor_mensalidade;
+            mudou = true;
+          }
+          if (existente.data_vencimento !== dataVenc) {
+            existente.data_vencimento = dataVenc;
+            existente.status = dataVenc < hoje ? 'atrasado' : 'pendente';
+            mudou = true;
+          }
+          if (mudou) {
+            todasMensalidades[idx] = existente;
+            alterado = true;
+          }
+        }
+      }
+    });
+
+    if (alterado) {
+      setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades);
+    }
+
+    return todasMensalidades.filter(m => m.mes_referencia === mes && m.ano_referencia === ano);
+  },
+
+  getMensalidades(mes?: number, ano?: number): Mensalidade[] {
+    if (mes !== undefined && ano !== undefined) {
+      return this.sincronizarMensalidadesDoCiclo(mes, ano);
+    }
+    // Sempre assegura que o ciclo oficial aberto esteja sincronizado
+    this.sincronizarMensalidadesDoCiclo(12, 2026);
+    return getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+  },
+
+  gerarMensalidadesDoMes(mes: number, ano: number): Mensalidade[] {
+    return this.sincronizarMensalidadesDoCiclo(mes, ano);
+  },
+
+  darBaixaMensalidade(params: {
+    id: string;
+    dataPagamento?: string;
+    formaPagamento?: string;
+    comprovanteUrl?: string;
+    comprovanteNome?: string;
+    observacoes?: string;
+  }): Mensalidade | null {
+    const list = this.getMensalidades();
+    const index = list.findIndex(m => m.id === params.id);
+    if (index === -1) return null;
+
+    const mensalidade = list[index];
+    mensalidade.status = 'pago';
+    mensalidade.data_pagamento = params.dataPagamento || new Date().toISOString();
+    if (params.formaPagamento) mensalidade.forma_pagamento = params.formaPagamento;
+    if (params.comprovanteUrl) mensalidade.comprovante_url = params.comprovanteUrl;
+    if (params.comprovanteNome) mensalidade.comprovante_nome = params.comprovanteNome;
+    if (params.observacoes) mensalidade.observacoes = params.observacoes;
+
+    list[index] = mensalidade;
+    setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
+
+    // Registra envio automático de recibo se houver WhatsApp
+    if (mensalidade.atleta_whatsapp) {
+      this.registrarDisparo({
+        mensalidade_id: mensalidade.id,
+        atleta_id: mensalidade.atleta_id,
+        atleta_nome: mensalidade.atleta_nome || 'Atleta',
+        numero_destino: mensalidade.atleta_whatsapp,
+        tipo_lembrete: 'recibo',
+        mensagem: `Confirmação de recebimento da mensalidade de ${mensalidade.mes_referencia}/${mensalidade.ano_referencia} emitida.`,
+        status_envio: 'sucesso',
+      });
+    }
+
+    return mensalidade;
+  },
+
+  cancelarBaixa(id: string): void {
+    const list = this.getMensalidades();
+    const index = list.findIndex(m => m.id === id);
+    if (index === -1) return;
+
+    const hoje = new Date().toISOString().split('T')[0];
+    const dataVenc = list[index].data_vencimento;
+
+    list[index].status = dataVenc < hoje ? 'atrasado' : 'pendente';
+    list[index].data_pagamento = undefined;
+    list[index].comprovante_url = undefined;
+    list[index].comprovante_nome = undefined;
+
+    setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
+  },
+
+  // --- DESPESAS ---
+  getDespesas(mes?: number, ano?: number): Despesa[] {
+    const list = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+    if (mes !== undefined && ano !== undefined) {
+      const mesStr = String(mes).padStart(2, '0');
+      const prefix = `${ano}-${mesStr}`;
+      return list.filter(d => d.data_despesa.startsWith(prefix));
+    }
+    return list;
+  },
+
+  saveDespesa(despesa: Omit<Despesa, 'id'> & { id?: string }): Despesa {
+    const despesas = this.getDespesas();
+    let updated: Despesa;
+
+    if (despesa.id) {
+      updated = { ...despesa } as Despesa;
+      const index = despesas.findIndex(d => d.id === despesa.id);
+      if (index >= 0) despesas[index] = updated;
+      else despesas.push(updated);
+    } else {
+      updated = {
+        ...despesa,
+        id: `desp-${Date.now()}`,
+        created_at: new Date().toISOString(),
+      };
+      despesas.unshift(updated);
+    }
+
+    setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
+    return updated;
+  },
+
+  deleteDespesa(id: string): void {
+    const despesas = this.getDespesas().filter(d => d.id !== id);
+    setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
+  },
+
+  // --- DISPAROS WHATSAPP ---
+  getDisparos(): DisparoWhatsApp[] {
+    return getStorageItem<DisparoWhatsApp[]>(STORAGE_KEYS.DISPAROS, INITIAL_DISPAROS);
+  },
+
+  registrarDisparo(dados: Omit<DisparoWhatsApp, 'id' | 'enviado_em'>): DisparoWhatsApp {
+    const disparos = this.getDisparos();
+    const novo: DisparoWhatsApp = {
+      ...dados,
+      id: `disp-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+      enviado_em: new Date().toISOString(),
+    };
+    disparos.unshift(novo);
+    setStorageItem(STORAGE_KEYS.DISPAROS, disparos);
+    return novo;
+  },
+
+  // --- WHATSAPP STATUS ---
+  getWhatsAppStatus(): { conectado: boolean; numero: string; ultimaChecagem: string } {
+    return getStorageItem(STORAGE_KEYS.WHATSAPP_STATUS, {
+      conectado: true,
+      numero: '11 95304-7051',
+      ultimaChecagem: new Date().toISOString(),
+    });
+  },
+
+  setWhatsAppStatus(conectado: boolean): void {
+    const status = {
+      conectado,
+      numero: '11 95304-7051',
+      ultimaChecagem: new Date().toISOString(),
+    };
+    setStorageItem(STORAGE_KEYS.WHATSAPP_STATUS, status);
+  },
+
+  // --- RESUMO FINANCEIRO (DRE) ---
+  getResumoMes(mes: number, ano: number): ResumoFinanceiroMes {
+    const mensalidades = this.getMensalidades(mes, ano);
+    const despesas = this.getDespesas(mes, ano);
+
+    let total_previsto = 0;
+    let total_recebido = 0;
+    let total_pendente = 0;
+    let total_atrasado = 0;
+
+    mensalidades.forEach(m => {
+      total_previsto += m.valor;
+      if (m.status === 'pago') {
+        total_recebido += m.valor;
+      } else if (m.status === 'atrasado') {
+        total_atrasado += m.valor;
+      } else {
+        total_pendente += m.valor;
+      }
+    });
+
+    const total_despesas = despesas.reduce((acc, d) => acc + d.valor, 0);
+    const saldo_liquido = total_recebido - total_despesas;
+    const taxa_inadimplencia_percentual = total_previsto > 0 
+      ? Math.round((total_atrasado / total_previsto) * 100) 
+      : 0;
+
+    return {
+      mes,
+      ano,
+      total_previsto,
+      total_recebido,
+      total_pendente,
+      total_atrasado,
+      total_despesas,
+      saldo_liquido,
+      taxa_inadimplencia_percentual,
+    };
+  }
+};

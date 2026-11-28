@@ -1,0 +1,196 @@
+# Especificação de Design e Arquitetura
+## Portal de Gestão — Assessoria Esportiva Zezé Moreira
+
+---
+
+### 1. Resumo do Entendimento (Understanding Summary)
+* **Objetivo:** Sistema web para gerenciamento centralizado de atletas, cobranças, controle de mensalidades, anexo de comprovantes e fluxo financeiro (receitas x despesas com fechamento mensal).
+* **Usuário Inicial:** Gestor Administrador (**André Gianotti**), com arquitetura preparada para futuro portal com login individual dos atletas.
+* **Volume:** Entrada inicial imediata de **30 atletas** (com suporte a importação em lote), escalando continuamente para mais de 50 atletas com múltiplas datas de vencimento no mês.
+* **Automação WhatsApp:** Disparos 100% automáticos pelo número `11 95304-7051` via gateway QR Code seguindo a régua:
+  * 3 dias antes do vencimento (lembrete preventivo com chave Pix);
+  * No dia do vencimento (notificação de vencimento hoje);
+  * 2 dias após vencimento (cobrança amigável se continuar pendente).
+* **Não-Escopo Imediato:** Emissão de boletos bancários com split via banco tradicional na fase 1; aplicativos nativos (iOS/Android) nas lojas.
+
+---
+
+### 2. Premissas e Gestão de Riscos (Assumptions & Risks)
+
+#### Premissas Técnicas:
+1. **Nuvem 24/7:** Aplicação hospedada em ambiente web com rotinas em nuvem (Cron) para garantir disparos pontuais de WhatsApp mesmo com computadores locais desligados.
+2. **Armazenamento Seguro de Arquivos:** Comprovantes de pagamento em formatos JPG, PNG e PDF armazenados no Supabase Storage com links associados às mensalidades.
+3. **Autenticação:** Acesso administrativo seguro via E-mail e Senha protegidos por criptografia e JWT.
+
+#### Riscos Reconhecidos e Mitigações:
+* **Risco:** Desconexão da sessão do WhatsApp pelo celular do administrador.  
+  * **Mitigação:** Alerta visual permanente no painel com botão para re-escanear o QR Code; fila de mensagens com retenção para não perder nenhum disparo pendente.
+* **Risco:** Cobrança indevida após o atleta já ter pago.  
+  * **Mitigação:** Ação de dar baixa no sistema cancela imediatamente qualquer mensagem programada posterior para o mês vigente.
+
+---
+
+### 3. Registro de Decisões (Decision Log)
+
+| ID | Decisão Tomada | Alternativas Consideradas | Justificativa |
+|---|---|---|---|
+| **D1** | Foco inicial no perfil Administrador | Portal com login de atletas já na fase 1 | Agilidade para colocar a assessoria em operação rápida com os 30 atletas existentes. |
+| **D2** | Automação via Gateway QR Code (Evolution API) | API Oficial Meta Cloud / Envio manual wa.me | Disparo 100% automático agendado sem custo por mensagem da Meta. |
+| **D3** | Arquitetura Web em Nuvem 24/7 | Software Desktop Local | Permite acesso pelo celular do gestor e mantém agendamentos rodando sem depender de PC ligado. |
+| **D4** | Planos pré-definidos com valor customizável por atleta | Valor fixo único / Valor 100% manual | Padronização comercial aliada à flexibilidade para bolsas e descontos. |
+| **D5** | Régua de cobrança completa (3d antes, dia D, 2d pós) | Cobrança manual / Apenas no dia | Reduz a inadimplência com abordagem preventiva e educada. |
+| **D6** | Stack: Next.js + Supabase (PostgreSQL) + Evolution API | Monolito Node em VPS única / Firebase + Z-API | Robustez relacional para fechamentos contábeis, segurança, storage nativo e zero custo de licença. |
+| **D7** | Card Visual Digital (Client-Side Canvas) | Geração de imagem no backend | Agilidade instantânea para o gestor e zero dependência de servidor. |
+| **D8** | Live Preview com Frase Editável | Frase fixa em código | Flexibilidade para o André colocar mensagens personalizadas para cada atleta. |
+| **D9** | Validação no Cadastro + Acesso na Tabela | Apenas no cadastro | Permite enviar o card tanto para novos atletas quanto para os 34 já cadastrados. |
+
+---
+
+### 4. Arquitetura da Solução
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Portal Web (Next.js)                     │
+│  [Dashboard ADM] [Atletas] [Mensalidades] [Despesas]        │
+└──────────────┬──────────────────────────────┬───────────────┘
+               │                              │
+               ▼                              ▼
+┌──────────────────────────────┐ ┌────────────────────────────┐
+│      Supabase (Cloud)        │ │    Evolution API Gateway   │
+│  • Auth (Login seguro ADM)   │ │  • Conexão QR Code         │
+│  • PostgreSQL (Dados)        │ │  • Envio de WhatsApp       │
+│  • Storage (Comprovantes)    │ │    (11 95304-7051)         │
+│  • pg_cron / Edge Trigger    │ │                            │
+└──────────────────────────────┘ └────────────────────────────┘
+```
+
+---
+
+### 5. Modelo de Dados (PostgreSQL / Supabase)
+
+#### Tabela: `planos`
+* `id` (UUID, PK)
+* `nome` (TEXT) — Ex: "Assessoria Completa", "Treino Corrida", "Maratona Aquática"
+* `valor_base` (DECIMAL(10,2))
+* `created_at` (TIMESTAMPTZ)
+
+#### Tabela: `atletas`
+* `id` (UUID, PK)
+* `nome` (TEXT)
+* `cpf` (VARCHAR(14))
+* `email` (TEXT)
+* `whatsapp` (VARCHAR(20))
+* `data_ingresso` (DATE)
+* `dia_vencimento` (INTEGER, 1-31)
+* `plano_id` (UUID, FK -> planos.id)
+* `valor_mensalidade` (DECIMAL(10,2))
+* `forma_pagamento_preferencial` (VARCHAR(50)) — Pix, Cartão, Transferência
+* `status` (VARCHAR(20)) — 'ativo', 'inativo', 'trancado'
+* `created_at` (TIMESTAMPTZ)
+
+#### Tabela: `mensalidades`
+* `id` (UUID, PK)
+* `atleta_id` (UUID, FK -> atletas.id)
+* `mes_referencia` (INTEGER, 1-12)
+* `ano_referencia` (INTEGER)
+* `valor` (DECIMAL(10,2))
+* `data_vencimento` (DATE)
+* `status` (VARCHAR(20)) — 'pendente', 'pago', 'atrasado'
+* `data_pagamento` (TIMESTAMPTZ)
+* `comprovante_url` (TEXT) — Link seguro no Supabase Storage
+* `observacoes` (TEXT)
+* `created_at` (TIMESTAMPTZ)
+
+#### Tabela: `despesas`
+* `id` (UUID, PK)
+* `descricao` (TEXT)
+* `categoria` (VARCHAR(50)) — Ex: "Equipamentos", "Uniformes", "Eventos", "Operacional"
+* `valor` (DECIMAL(10,2))
+* `data_despesa` (DATE)
+* `comprovante_url` (TEXT)
+* `created_at` (TIMESTAMPTZ)
+
+#### Tabela: `disparos_whatsapp`
+* `id` (UUID, PK)
+* `mensalidade_id` (UUID, FK -> mensalidades.id)
+* `atleta_id` (UUID, FK -> atletas.id)
+* `tipo_lembrete` (VARCHAR(30)) — 'prevencao_3d', 'dia_vencimento', 'atraso_2d'
+* `mensagem_enviada` (TEXT)
+* `status_envio` (VARCHAR(20)) — 'sucesso', 'falha'
+* `enviado_em` (TIMESTAMPTZ)
+
+---
+
+### 6. Templates das Mensagens de WhatsApp
+
+1. **Lembrete Preventivo (3 dias antes):**
+   > *"Olá, {nome_atleta}! Tudo bem? Passando para lembrar que sua mensalidade da Assessoria Zezé Moreira vence em 3 dias ({data_vencimento}), no valor de R$ {valor}. Chave Pix: {chave_pix}. Caso já tenha efetuado o pagamento, por favor desconsidere esta mensagem."*
+
+2. **Lembrete no Dia do Vencimento:**
+   > *"Olá, {nome_atleta}! Hoje é o dia de vencimento da sua mensalidade da Assessoria Zezé Moreira (R$ {valor}). Segue a chave Pix: {chave_pix}. Qualquer dúvida ou para envio de comprovante, estamos à disposição!"*
+
+3. **Cobrança Amigável de Atraso (2 dias após):**
+   > *"Olá, {nome_atleta}! Notamos que a sua mensalidade com vencimento em {data_vencimento} ainda consta como pendente em nosso sistema. Poderia confirmar se já foi realizada ou enviar o comprovante por aqui? Conte conosco!"*
+
+---
+
+### 7. Especificação da Credencial / Card Social do Atleta (Feed Instagram 4:5 • Decision D15)
+* **Objetivo:** Fornecer ao atleta uma credencial visual nobre, com apelo estético para publicação no Instagram e compartilhamento em redes sociais, celebrando o pertencimento à equipe.
+* **Componente:** `src/components/athletes/AthleteCardModal.tsx`
+* **Dimensões do Canvas:** **1080 x 1350 px** (Proporção vertical nobre 4:5 do Feed do Instagram).
+* **Distribuição e Hierarquia Visual Balanceada:**
+  * **Logo Oficial com Ênfase Especial:** Imagem oficial da touca (*Team Zezé Moreira — Assessoria Esportiva • Est. 90s Since 1990 • 3 estrelas douradas*), ampliada com anel de contorno duplo dourado (#fbbf24) e ciano (#38bdf8), proporcionando destaque sem excessos.
+  * **Cabeçalho & Credencial:** Identificação institucional completa e badge `CREDENCIAL OFICIAL #ZM-XXX`.
+  * **Foto Central / Avatar:** Círculo em destaque com anel duplo iluminado para acomodar a foto real do atleta ou suas iniciais estilizadas.
+  * **Identificação do Atleta:** Nome em tipografia bold 44px com selo estilizado *"⭐ SOU ATLETA DA ASSESSORIA ZEZÉ MOREIRA ⭐"*.
+  * **Box Nobre de Frase Motivacional:** Container translúcido com aspas náuticas decorativas, preenchendo a região central-inferior e eliminando áreas ociosas.
+  * **Rodapé Oficial e Selo de Autenticidade:** *"COORDENAÇÃO TÉCNICA • ANDRÉ GIANOTTI"*, créditos institucionais e código de autenticação oficial 2026/2027.
+* **Ações Disponíveis:**
+  * **Copiar Card (Imagem 4:5) & Abrir WhatsApp:** Copia o arquivo PNG direto para a área de transferência (`Ctrl + V`) para envio instantâneo ao atleta.
+  * **Baixar Imagem (PNG 1080x1350):** Download em alta resolução pronto para publicação no feed do Instagram.
+  * **Copiar Legenda:** Texto formatado com hashtags (#ZezéMoreira #ÁguasAbertas).
+
+---
+
+### 8. Regras de Segurança e Exclusão Definitiva (Trava de Caps Lock & Aposentadoria)
+* **Ativação / Desativação Suave:** 
+  * O administrador pode alternar o status do atleta entre Ativo e Inativo com 1 clique.
+  * Toda a movimentação financeira, histórico de mensalidades e eventuais pendências financeiras são preservados integralmente.
+* **Exclusão Definitiva (Hard Delete):**
+  * **Palavra-chave estrita:** Exige a digitação manual de `excluir` em letras minúsculas.
+  * **Detecção de Caps Lock e Maiúsculas:** Se a tecla Caps Lock estiver ativa ou se qualquer caractere maiúsculo for inserido, o sistema aciona uma trava de segurança em amarelo/laranja e impede o clique no botão de exclusão.
+  * **Aposentadoria de Matrícula (Decision D9):** O número `#ZM-XXX` do atleta excluído é permanentemente arquivado e aposentado, nunca sendo reciclado para novos atletas para evitar conflitos de auditoria física e registros passados.
+
+---
+
+### 9. Validação Anti-Duplicidade (CPF e E-mail)
+* No cadastro de novo atleta ou edição de cadastro existente, o sistema valida se o CPF ou o e-mail informado já pertencem a outro registro ativo ou inativo.
+* Em caso de duplicidade, um banner informativo indica o nome e a matrícula do atleta já existente e impede a gravação repetida.
+
+---
+
+### 10. Relatório Oficial em PDF (Relação de Atletas)
+* **Componente:** `src/components/athletes/AthleteReportModal.tsx`
+* **Layout Timbrado Oficial:** Identificação da Assessoria Zezé Moreira, brasão ZM, data/hora de emissão e código de auditoria do documento.
+* **4 Modos de Filtro:**
+  1. *Todos os Atletas*
+  2. *Somente Ativos*
+  3. *Somente Inativos*
+  4. *Somente em Atraso (Inadimplentes com saldo devedor)*
+* **Impressão / PDF:** Integração com `window.print()` e estilização com regras CSS `@media print` para ocultar barras de ferramentas e gerar folha A4 limpa e profissional.
+
+---
+
+### 11. Sincronização Contínua Automática de Mensalidades (Decision D14)
+* **Gatilho de Integridade Universal:**
+  * Sempre que um atleta for cadastrado (`saveAtleta`), reativado (`toggleStatusAtleta`) ou importado (`importarAtletasEmLote`), o sistema executa automaticamente a rotina `sincronizarMensalidadesDoCiclo(mes, ano)`.
+  * Garante que todo atleta ativo possua sua respectiva cobrança nos ciclos abertos (iniciando em **Dezembro/2026**).
+* **Propagação em Tempo Real:**
+  * **Mensalidades e Cobranças:** A lista é mantida perfeitamente pareada com a base de atletas ativos.
+  * **Dashboard:** Cards de *Atletas Ativos*, *Total Previsto* e *Total Pendente* recalculam em tempo real.
+  * **Fechamento Mensal (DRE):** A receita bruta prevista absorve instantaneamente novos contratos faturados.
+  * **Régua de WhatsApp:** Novos atletas passam a integrar a régua automática de cobrança e lembretes preventivos.
+* **Idempotência & Blindagem de Pagamentos:** Cobranças com status `pago` nunca são sobrescritas ou alteradas; apenas cadastros pendentes são atualizados caso haja mudança de valor ou dia de vencimento.
+
+
+

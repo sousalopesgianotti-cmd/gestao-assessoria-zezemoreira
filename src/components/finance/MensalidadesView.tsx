@@ -1,0 +1,381 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Mensalidade, Atleta } from '@/types';
+import { 
+  CreditCard, 
+  Calendar, 
+  CheckCircle2, 
+  Clock, 
+  AlertTriangle, 
+  FileText, 
+  MessageSquare, 
+  RefreshCw,
+  Search,
+  Send,
+  Eye,
+  RotateCcw
+} from 'lucide-react';
+import { formatCurrency, formatDate, formatPhone, buildWhatsAppMessage, CHAVE_PIX_ASSESSORIA } from '@/lib/utils';
+import { BaixaModal } from './BaixaModal';
+import { ComprovanteModal } from './ComprovanteModal';
+
+interface MensalidadesViewProps {
+  mensalidades: Mensalidade[];
+  atletas: Atleta[];
+  mesSelecionado: number;
+  anoSelecionado: number;
+  onChangeMes: (mes: number, ano: number) => void;
+  onGerarMensalidades: (mes: number, ano: number) => void;
+  onDarBaixa: (params: any) => void;
+  onCancelarBaixa: (id: string) => void;
+  onDispararWhatsApp: (mensalidade: Mensalidade, tipo: any) => void;
+}
+
+export function MensalidadesView({
+  mensalidades,
+  atletas,
+  mesSelecionado,
+  anoSelecionado,
+  onChangeMes,
+  onGerarMensalidades,
+  onDarBaixa,
+  onCancelarBaixa,
+  onDispararWhatsApp,
+}: MensalidadesViewProps) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'pago' | 'pendente' | 'atrasado'>('todos');
+  
+  const [mensalidadeParaBaixa, setMensalidadeParaBaixa] = useState<Mensalidade | null>(null);
+  const [mensalidadeParaComprovante, setMensalidadeParaComprovante] = useState<Mensalidade | null>(null);
+
+  const mesesNomes = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+
+  // Totais do mês
+  const totalPrevisto = mensalidades.reduce((acc, m) => acc + m.valor, 0);
+  const totalRecebido = mensalidades.filter(m => m.status === 'pago').reduce((acc, m) => acc + m.valor, 0);
+  const totalPendente = mensalidades.filter(m => m.status === 'pendente').reduce((acc, m) => acc + m.valor, 0);
+  const totalAtrasado = mensalidades.filter(m => m.status === 'atrasado').reduce((acc, m) => acc + m.valor, 0);
+
+  const filteredMensalidades = mensalidades.filter((m) => {
+    const matchesSearch = 
+      (m.atleta_nome && m.atleta_nome.toLowerCase().includes(searchTerm.toLowerCase())) ||
+      (m.atleta_whatsapp && m.atleta_whatsapp.includes(searchTerm));
+    const matchesStatus = statusFilter === 'todos' || m.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const handlePrevMes = () => {
+    if (mesSelecionado === 1) {
+      onChangeMes(12, anoSelecionado - 1);
+    } else {
+      onChangeMes(mesSelecionado - 1, anoSelecionado);
+    }
+  };
+
+  const handleNextMes = () => {
+    if (mesSelecionado === 12) {
+      onChangeMes(1, anoSelecionado + 1);
+    } else {
+      onChangeMes(mesSelecionado + 1, anoSelecionado);
+    }
+  };
+
+  const dispararMensagemDireta = (m: Mensalidade) => {
+    const tipo = m.status === 'atrasado' ? 'atraso_2d' : 'dia_vencimento';
+    const msg = buildWhatsAppMessage(tipo as any, {
+      nomeAtleta: m.atleta_nome || 'Atleta',
+      valor: m.valor,
+      dataVencimento: m.data_vencimento,
+      chavePix: CHAVE_PIX_ASSESSORIA,
+    });
+
+    const cleanPhone = (m.atleta_whatsapp || '').replace(/\D/g, '');
+    const encoded = encodeURIComponent(msg);
+    window.open(`https://wa.me/55${cleanPhone}?text=${encoded}`, '_blank');
+    onDispararWhatsApp(m, tipo);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Month Header & Controls */}
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 bg-emerald-100 text-emerald-800 rounded-xl">
+            <CreditCard className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl font-bold text-slate-900">Mensalidades & Cobranças</h1>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                {mesesNomes[mesSelecionado - 1]} / {anoSelecionado}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">
+              Controle de status, baixa com comprovante e régua de WhatsApp
+            </p>
+          </div>
+        </div>
+
+        {/* Mes Navigation & Sync */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-700">
+            <button
+              onClick={handlePrevMes}
+              className="px-2.5 py-1 hover:bg-white rounded-lg transition-colors"
+            >
+              ← Anterior
+            </button>
+            <span className="px-2">{mesesNomes[mesSelecionado - 1]}</span>
+            <button
+              onClick={handleNextMes}
+              className="px-2.5 py-1 hover:bg-white rounded-lg transition-colors"
+            >
+              Próximo →
+            </button>
+          </div>
+
+          <button
+            onClick={() => onGerarMensalidades(mesSelecionado, anoSelecionado)}
+            className="px-3.5 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors flex items-center gap-1.5"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Sincronizar Atletas do Mês
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+          <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Previsto</p>
+          <p className="text-xl font-bold text-slate-900 mt-1">{formatCurrency(totalPrevisto)}</p>
+          <p className="text-[10px] text-slate-400 mt-0.5">{mensalidades.length} atletas faturados</p>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-sm bg-gradient-to-br from-white to-emerald-50/40">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Total Recebido</p>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <p className="text-xl font-bold text-emerald-700 mt-1">{formatCurrency(totalRecebido)}</p>
+          <p className="text-[10px] text-emerald-600 mt-0.5">
+            {mensalidades.filter(m => m.status === 'pago').length} pagamentos confirmados
+          </p>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">A Vencer (Pendente)</p>
+            <Clock className="w-4 h-4 text-amber-600" />
+          </div>
+          <p className="text-xl font-bold text-amber-700 mt-1">{formatCurrency(totalPendente)}</p>
+          <p className="text-[10px] text-amber-600 mt-0.5">
+            {mensalidades.filter(m => m.status === 'pendente').length} mensalidades a vencer
+          </p>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-rose-200 shadow-sm bg-gradient-to-br from-white to-rose-50/40">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">Em Atraso</p>
+            <AlertTriangle className="w-4 h-4 text-rose-600" />
+          </div>
+          <p className="text-xl font-bold text-rose-700 mt-1">{formatCurrency(totalAtrasado)}</p>
+          <p className="text-[10px] text-rose-600 mt-0.5">
+            {mensalidades.filter(m => m.status === 'atrasado').length} atletas inadimplentes
+          </p>
+        </div>
+      </div>
+
+      {/* Filters & Search */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex flex-col md:flex-row gap-3 items-center justify-between">
+        <div className="relative w-full md:w-80">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Buscar por nome do atleta..."
+            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+          />
+        </div>
+
+        <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs w-full md:w-auto">
+          {(['todos', 'pago', 'pendente', 'atrasado'] as const).map((st) => (
+            <button
+              key={st}
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1 rounded-lg font-medium capitalize transition-all ${
+                statusFilter === st
+                  ? 'bg-white text-slate-900 shadow-sm font-semibold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {st}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Table of Monthly Records */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <th className="py-3 px-4">Atleta</th>
+                <th className="py-3 px-4">Vencimento</th>
+                <th className="py-3 px-4">Valor</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4">Comprovante</th>
+                <th className="py-3 px-4 text-right">Ações de Cobrança / Baixa</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+              {filteredMensalidades.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-10 text-slate-400">
+                    Nenhuma mensalidade encontrada para o mês selecionado.
+                  </td>
+                </tr>
+              ) : (
+                filteredMensalidades.map((m) => {
+                  return (
+                    <tr key={m.id} className="hover:bg-slate-50/80 transition-colors">
+                      {/* Atleta Info */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-900">{m.atleta_nome}</div>
+                        <div className="text-[11px] font-mono text-slate-500">
+                          {formatPhone(m.atleta_whatsapp || '')}
+                        </div>
+                      </td>
+
+                      {/* Vencimento */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800">
+                          {formatDate(m.data_vencimento)}
+                        </div>
+                        {m.data_pagamento && (
+                          <div className="text-[10px] text-emerald-600">
+                            Pago em {formatDate(m.data_pagamento)}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Valor */}
+                      <td className="py-3.5 px-4 font-bold text-sm text-slate-900">
+                        {formatCurrency(m.valor)}
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                            m.status === 'pago'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : m.status === 'atrasado'
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {m.status === 'pago' && <CheckCircle2 className="w-3 h-3" />}
+                          {m.status === 'atrasado' && <AlertTriangle className="w-3 h-3" />}
+                          {m.status === 'pendente' && <Clock className="w-3 h-3" />}
+                          {m.status}
+                        </span>
+                      </td>
+
+                      {/* Comprovante */}
+                      <td className="py-3.5 px-4">
+                        {m.comprovante_url ? (
+                          <button
+                            onClick={() => setMensalidadeParaComprovante(m)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-semibold text-[11px] border border-emerald-200 transition-colors"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Ver Anexo
+                          </button>
+                        ) : m.status === 'pago' ? (
+                          <span className="text-[10px] text-slate-400">Sem anexo</span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">—</span>
+                        )}
+                      </td>
+
+                      {/* Ações */}
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          {m.status !== 'pago' ? (
+                            <>
+                              <button
+                                onClick={() => dispararMensagemDireta(m)}
+                                title="Enviar mensagem de cobrança via WhatsApp"
+                                className="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg flex items-center gap-1 border border-emerald-200 transition-colors"
+                              >
+                                <Send className="w-3 h-3" />
+                                Cobrar
+                              </button>
+
+                              <button
+                                onClick={() => setMensalidadeParaBaixa(m)}
+                                className="px-3 py-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm flex items-center gap-1 transition-colors"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Dar Baixa
+                              </button>
+                            </>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              {m.comprovante_url && (
+                                <button
+                                  onClick={() => setMensalidadeParaComprovante(m)}
+                                  title="Ver Comprovante"
+                                  className="p-1 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </button>
+                              )}
+                              <button
+                                onClick={() => {
+                                  if (confirm(`Deseja cancelar a baixa de ${m.atleta_nome}?`)) {
+                                    onCancelarBaixa(m.id);
+                                  }
+                                }}
+                                title="Desfazer Baixa"
+                                className="text-[11px] text-slate-400 hover:text-rose-600 hover:underline flex items-center gap-0.5 px-1.5 py-1"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                Desfazer
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modais */}
+      <BaixaModal
+        isOpen={Boolean(mensalidadeParaBaixa)}
+        onClose={() => setMensalidadeParaBaixa(null)}
+        mensalidade={mensalidadeParaBaixa}
+        onConfirmBaixa={onDarBaixa}
+      />
+
+      <ComprovanteModal
+        isOpen={Boolean(mensalidadeParaComprovante)}
+        onClose={() => setMensalidadeParaComprovante(null)}
+        mensalidade={mensalidadeParaComprovante}
+      />
+    </div>
+  );
+}
