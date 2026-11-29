@@ -134,34 +134,47 @@ export const DataService = {
   // --- ATLETAS ---
   getAtletas(): Atleta[] {
     const list = getStorageItem<Atleta[]>(STORAGE_KEYS.ATLETAS, INITIAL_ATLETAS);
-    // Garante que todos os atletas oficiais do INITIAL_ATLETAS estejam integrados na base e enriquece campos faltantes da Ficha
     let alterado = false;
+
+    // Garante que todos os atletas oficiais do INITIAL_ATLETAS estejam integrados na base
     INITIAL_ATLETAS.forEach(init => {
-      const idx = list.findIndex(
+      const existe = list.some(
         a => a.matricula === init.matricula || 
              (a.cpf && init.cpf && a.cpf.replace(/\D/g, '') === init.cpf.replace(/\D/g, ''))
       );
-      if (idx === -1) {
+      if (!existe) {
         list.push(init);
         alterado = true;
-      } else {
-        // Enriquecer registros existentes com campos da ficha caso estejam ausentes
-        const existing = list[idx];
-        let enriched = false;
-        const fichaFields: (keyof Atleta)[] = [
-          'rg', 'data_nascimento', 'cidade', 'endereco', 
-          'contato_emergencia_nome', 'contato_emergencia_telefone', 
-          'tipo_sanguineo', 'observacoes_medicas'
-        ];
-        fichaFields.forEach((field) => {
-          if (!existing[field] && init[field]) {
-            (existing as any)[field] = init[field];
-            enriched = true;
-          }
-        });
-        if (enriched) {
-          alterado = true;
+      }
+    });
+
+    // Limpeza de quaisquer dados fictícios inseridos em versão de teste (mantendo 100% dos dados originais cadastrados)
+    const FICTITIOUS_RGS = ['38.912.445-8', '29.415.882-1', '34.872.119-0', '42.118.993-4', '31.554.218-7'];
+    const FICTITIOUS_OBS = [
+      'Foco na Maratona Aquática 3k e Travessia Caraguá',
+      'Treinos de terça e quinta',
+      'Coordenação e treinamento intensivo',
+      'Atleta de alto rendimento'
+    ];
+
+    list.forEach(a => {
+      const isFictitiousRg = Boolean(a.rg && FICTITIOUS_RGS.includes(a.rg));
+      const isFictitiousAlice = Boolean(a.matricula === 1 && (a.rg === '38.912.445-8' || a.cidade === 'Santos - SP' || a.endereco?.includes('Bartolomeu')));
+      const isFictitiousBatch = Boolean(a.matricula && a.matricula <= 5 && (isFictitiousRg || a.endereco?.includes('Bartolomeu') || a.endereco?.includes('Domingos de Morais') || a.endereco?.includes('Bela Cintra') || a.endereco?.includes('Paulista') || a.endereco?.includes('Washington')));
+
+      if (isFictitiousRg || isFictitiousAlice || isFictitiousBatch) {
+        delete a.rg;
+        delete a.data_nascimento;
+        delete a.cidade;
+        delete a.endereco;
+        delete a.contato_emergencia_nome;
+        delete a.contato_emergencia_telefone;
+        delete a.tipo_sanguineo;
+        delete a.observacoes_medicas;
+        if (a.observacoes && FICTITIOUS_OBS.includes(a.observacoes)) {
+          delete a.observacoes;
         }
+        alterado = true;
       }
     });
 
