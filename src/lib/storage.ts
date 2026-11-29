@@ -30,6 +30,7 @@ const STORAGE_KEYS = {
   USUARIOS: 'zeze_moreira_usuarios_v3',
   SESSAO_PERSISTENTE: 'zeze_moreira_sessao_persistente_v3',
   SESSAO_TEMPORARIA: 'zeze_moreira_sessao_temporaria_v3',
+  CREDENCIAIS_LEMBRADAS: 'zeze_moreira_credenciais_lembradas_v3',
 };
 
 function getStorageItem<T>(key: string, defaultValue: T): T {
@@ -731,6 +732,26 @@ export const DataService = {
     }
   },
 
+  getCredenciaisLembradas(): { usuario: string; senha: string; lembrar: boolean } | null {
+    return getStorageItem<{ usuario: string; senha: string; lembrar: boolean } | null>(
+      STORAGE_KEYS.CREDENCIAIS_LEMBRADAS,
+      null
+    );
+  },
+
+  setCredenciaisLembradas(usuario: string, senha: string, lembrar: boolean): void {
+    if (typeof window === 'undefined') return;
+    if (lembrar) {
+      setStorageItem(STORAGE_KEYS.CREDENCIAIS_LEMBRADAS, {
+        usuario,
+        senha,
+        lembrar: true,
+      });
+    } else {
+      localStorage.removeItem(STORAGE_KEYS.CREDENCIAIS_LEMBRADAS);
+    }
+  },
+
   autenticar(emailOuUsuario: string, senhaDigitada: string, lembrar: boolean = false): { success: boolean; message: string; sessao?: SessaoUsuario } {
     const termo = (emailOuUsuario || '').trim().toLowerCase();
     const senha = (senhaDigitada || '').trim();
@@ -765,6 +786,9 @@ export const DataService = {
     };
 
     this.setSessao(sessao, lembrar);
+
+    // Memoriza ou limpa as credenciais salvas no formulário
+    this.setCredenciaisLembradas(user.email, senha, lembrar);
 
     return {
       success: true,
@@ -814,6 +838,11 @@ export const DataService = {
     if (sessaoAtual && sessaoAtual.usuario.papel === 'admin') {
       sessaoAtual.usuario.email = admin.email;
       this.setSessao(sessaoAtual, sessaoAtual.lembrar);
+    }
+
+    const lembradas = this.getCredenciaisLembradas();
+    if (lembradas && lembradas.lembrar) {
+      this.setCredenciaisLembradas(admin.email, admin.senha, true);
     }
 
     return {

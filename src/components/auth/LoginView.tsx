@@ -15,14 +15,25 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { DataService } from '@/lib/storage';
 
 export function LoginView() {
   const { login } = useAuth();
 
-  // Estados dos inputs estritamente limpos inicialmente
+  // Estados dos inputs (inicializam vazios ou carregam se memorizados com 'Lembrar de mim')
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [lembrar, setLembrar] = useState(false);
+
+  // Carrega credenciais memorizadas se a opção 'Lembrar de mim' tiver sido selecionada anteriormente
+  useEffect(() => {
+    const lembradas = DataService.getCredenciaisLembradas();
+    if (lembradas && lembradas.lembrar) {
+      setUsuario(lembradas.usuario || '');
+      setSenha(lembradas.senha || '');
+      setLembrar(true);
+    }
+  }, []);
 
   // Visibilidade da senha e detecção de Caps Lock
   const [mostrarSenha, setMostrarSenha] = useState(false);
