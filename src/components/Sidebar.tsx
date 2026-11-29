@@ -75,11 +75,11 @@ export function Sidebar({
   ];
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0 min-h-screen border-r border-slate-800 shadow-xl">
+    <aside className="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0 h-screen sticky top-0 border-r border-slate-800 shadow-xl justify-between overflow-hidden">
       {/* Brand Header */}
-      <div className="p-5 border-b border-slate-800/80">
+      <div className="px-4 py-3 border-b border-slate-800/80 shrink-0">
         <div className="flex items-center gap-3">
-          <div className="relative w-10 h-10 rounded-xl overflow-hidden bg-slate-950 border border-slate-700 shadow-lg shadow-emerald-900/30 shrink-0">
+          <div className="relative w-9 h-9 rounded-xl overflow-hidden bg-slate-950 border border-slate-700 shadow-lg shadow-emerald-900/30 shrink-0">
             <Image
               src="/images/touca_zeze_moreira.jpg"
               alt="Team Zezé Moreira"
@@ -91,7 +91,7 @@ export function Sidebar({
             <h1 className="font-bold text-sm tracking-wide text-white leading-tight">
               ZEZÉ MOREIRA
             </h1>
-            <p className="text-[11px] text-emerald-400 font-medium tracking-wider uppercase">
+            <p className="text-[10px] text-emerald-400 font-semibold tracking-wider uppercase">
               Assessoria Esportiva
             </p>
           </div>
@@ -99,8 +99,8 @@ export function Sidebar({
       </div>
 
       {/* Navigation Menu */}
-      <nav className="flex-1 p-3 space-y-1">
-        <p className="px-3 py-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+      <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
+        <p className="px-3 py-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
           Módulos de Gestão
         </p>
 
@@ -112,13 +112,13 @@ export function Sidebar({
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-medium transition-all group ${
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all group ${
                 isActive
                   ? 'bg-emerald-600 text-white font-semibold shadow-md shadow-emerald-950/40'
                   : 'text-slate-300 hover:bg-slate-800 hover:text-white'
               }`}
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <Icon className={`w-4 h-4 transition-transform group-hover:scale-110 ${isActive ? 'text-white' : 'text-slate-400'}`} />
                 <span>{item.label}</span>
               </div>
@@ -136,27 +136,28 @@ export function Sidebar({
         })}
       </nav>
 
-      {/* WhatsApp Quick Status */}
-      <div className="p-3 mx-3 mb-3 bg-slate-800/60 rounded-xl border border-slate-700/60">
-        <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-2 text-[11px] text-slate-300 font-medium">
+      {/* WhatsApp Quick Status & Pix */}
+      <div className="p-2.5 mx-3 mb-2 bg-slate-800/70 rounded-xl border border-slate-700/60 shrink-0">
+        <div className="flex items-center justify-between mb-1">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-200 font-semibold">
             <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
             <span>Disparador WhatsApp</span>
           </div>
-          <span className="flex h-2 w-2 relative">
-            {whatsAppConectado && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            )}
-            <span className={`relative inline-flex rounded-full h-2 w-2 ${whatsAppConectado ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-mono text-slate-400">11 95304-7051</span>
+            <span className="flex h-2 w-2 relative">
+              {whatsAppConectado && (
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              )}
+              <span className={`relative inline-flex rounded-full h-2 w-2 ${whatsAppConectado ? 'bg-emerald-500' : 'bg-rose-500'}`}></span>
+            </span>
+          </div>
         </div>
-        <p className="text-[11px] font-mono text-slate-400">11 95304-7051</p>
-        <p className="text-[10px] text-slate-500 mt-0.5">Régua automática ativa 24/7</p>
 
         {/* Chave Pix e Botão de Configuração */}
-        <div className="mt-2.5 pt-2 border-t border-slate-700/60 flex items-center justify-between">
+        <div className="mt-1.5 pt-1.5 border-t border-slate-700/60 flex items-center justify-between">
           <div className="min-w-0 pr-1.5">
-            <span className="text-[9px] uppercase font-semibold text-emerald-400 tracking-wider block">
+            <span className="text-[9px] uppercase font-bold text-emerald-400 tracking-wider block">
               Pix ({pixConfig?.tipo || 'Celular'})
             </span>
             <p className="text-[11px] font-mono text-slate-200 truncate font-medium" title={pixConfig?.chave}>
@@ -175,9 +176,9 @@ export function Sidebar({
       </div>
 
       {/* User / Admin Profile */}
-      <div className="p-3.5 border-t border-slate-800/80 bg-slate-950/60 flex items-center justify-between gap-2">
+      <div className="px-3.5 py-2.5 border-t border-slate-800/80 bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-emerald-400 shrink-0">
+          <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-emerald-400 shrink-0">
             {usuarioNome ? usuarioNome.split(' ').map(n => n[0]).slice(0, 2).join('') : 'AG'}
           </div>
           <div className="overflow-hidden">

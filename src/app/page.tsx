@@ -226,7 +226,7 @@ export default function Home() {
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50 font-sans">
+    <div className="flex h-screen overflow-hidden bg-slate-50 font-sans">
       {/* Sidebar Lateral */}
       <Sidebar
         activeTab={activeTab}
@@ -243,7 +243,7 @@ export default function Home() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 p-6 md:p-8 max-w-7xl mx-auto overflow-y-auto">
+      <main className="flex-1 h-screen overflow-y-auto p-6 md:p-8 max-w-7xl mx-auto">
         {activeTab === 'dashboard' && (
           <DashboardView
             atletas={atletas}
