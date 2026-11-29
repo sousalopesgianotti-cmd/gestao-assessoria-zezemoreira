@@ -272,16 +272,33 @@
     * Cabeçalho institucional com logo oficial **Team Zezé Moreira**, número de matrícula único (`#ZM-xxx`), data de ingresso e status.
     * Bloco 1: Dados Pessoais & Identificação (Nome, CPF, RG, Nascimento/Idade, WhatsApp, E-mail, Endereço).
     * Bloco 2: Plano & Condições Financeiras (Modalidade, Plano, Valor R$, Vencimento, Forma de Pagamento e Chave Pix oficial).
-    * Bloco 3: Saúde Esportiva & Emergência (Contato de emergência, telefone, tipo sanguíneo, alergias e observações de saúde, com linhas pontilhadas elegantes para campos não preenchidos).
+    * Bloco 3: Saúde Esportiva & Emergência (Contato de emergência, telefone, tipo sanguíneo, alergias e observações de saúde).
     * Bloco 4: Termo de Responsabilidade e Assinaturas (Declaração de aptidão física para mar aberto, data e campos de assinatura para Atleta e Coordenação Técnica).
   * **Motor de Impressão `@media print`:**
-    * Regras CSS dedicadas para folha A4 vertical (margens padronizadas de 12mm), ocultando elementos da tela e gerando PDF nativo 100% vetorial sem perda de qualidade.
+    * Regras CSS dedicadas para folha A4 vertical (margens padronizadas de 12mm), gerando PDF nativo 100% vetorial.
   * **Disparo via WhatsApp:**
     * Botão para gerar espelho de confirmação cadastral formatado diretamente para o WhatsApp do atleta.
-* **Alternativas Consideradas:**
-  * *Geração via biblioteca rasterizada (html2canvas/jsPDF):* Descartada por gerar imagens pesadas com texto borrado no zoom e incompatibilidade com fontes corporativas.
-  * *Substituir o Card existente:* Descartada, pois a credencial social possui propósito de engajamento e marketing, enquanto a ficha possui caráter contratual e formal.
 * **Consequências Positivas:** Documentação profissional completa da assessoria, agilidade para imprimir e arquivar fichas físicas assinadas e facilidade de envio em PDF para os atletas.
+
+---
+
+### 16. Integração Completa dos Campos da Ficha no Cadastro do Atleta com Cálculo de Idade em Tempo Real (Decision D20)
+* **Data:** 29/11/2026
+* **Contexto:** O formulário inicial de cadastro/edição de atletas (`AthleteModal`) mantinha os campos específicos da ficha (RG, Nascimento, Endereço, Contato e Telefone de Emergência, Tipo Sanguíneo e Observações Médicas) em um menu colapsável secundário, o que gerava lacunas de preenchimento na ficha e falta de cálculo dinâmico da idade.
+* **Decisão:**
+  * **Reorganização Estrutural do Formulário `AthleteModal`:**
+    * Eliminação de accordions ou seções ocultas, tornando todos os campos de primeira classe e diretamente acessíveis.
+    * Organização em 4 seções temáticas nítidas:
+      1. *Dados Pessoais & Documentação:* Nome Completo, Status Cadastral, CPF, RG / Documento, Data de Nascimento (com cálculo automático de idade em tempo real), WhatsApp (Cobrança), E-mail, Data de Ingresso, Endereço Residencial e Cidade / UF.
+      2. *Plano Contratado & Condições de Pagamento:* Plano / Modalidade, Valor Mensal (R$), Dia do Vencimento e Forma de Pagamento Preferencial.
+      3. *Saúde Esportiva & Contatos de Emergência:* Contato de Emergência (Nome & Parentesco), Telefone de Emergência, Tipo Sanguíneo & Fator Rh e Observações Médicas / Restrições Físicas / Alergias.
+      4. *Observações & Metas Técnicas:* Campo textual para direcionamento de treinos.
+  * **Cálculo de Idade Automático em Tempo Real:**
+    * Função reativa via `useMemo` que monitora a `data_nascimento` informada e exibe dinamicamente o badge `✨ Idade: XX anos` ao lado do rótulo no formulário e na Ficha Cadastral.
+  * **Enriquecimento e Backfill Automático da Base de Atletas:**
+    * População de dados amostrais completos e realistas para os atletas oficiais (`#ZM-001` Alice de Carvalho Cury, Anderson Menezes, André Gianotti, Bruna Frossard, Bruno Bueno, etc.).
+    * Atualização no `DataService.getAtletas()` para preencher retroativamente os registros já salvos em cache local ou na nuvem, garantindo que a Ficha de Alice e demais atletas abra 100% preenchida sem linhas tracejadas vazias.
+* **Consequências Positivas:** Experiência de cadastro fluida e unificada, preenchimento automático e consistente de todos os dados da Ficha Cadastral e fim definitivo de campos vazios na visualização do documento oficial.
 
 
 

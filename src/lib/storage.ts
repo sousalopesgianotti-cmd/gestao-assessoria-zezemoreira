@@ -134,16 +134,34 @@ export const DataService = {
   // --- ATLETAS ---
   getAtletas(): Atleta[] {
     const list = getStorageItem<Atleta[]>(STORAGE_KEYS.ATLETAS, INITIAL_ATLETAS);
-    // Garante que todos os atletas oficiais do INITIAL_ATLETAS estejam integrados na base
+    // Garante que todos os atletas oficiais do INITIAL_ATLETAS estejam integrados na base e enriquece campos faltantes da Ficha
     let alterado = false;
     INITIAL_ATLETAS.forEach(init => {
-      const existe = list.some(
+      const idx = list.findIndex(
         a => a.matricula === init.matricula || 
              (a.cpf && init.cpf && a.cpf.replace(/\D/g, '') === init.cpf.replace(/\D/g, ''))
       );
-      if (!existe) {
+      if (idx === -1) {
         list.push(init);
         alterado = true;
+      } else {
+        // Enriquecer registros existentes com campos da ficha caso estejam ausentes
+        const existing = list[idx];
+        let enriched = false;
+        const fichaFields: (keyof Atleta)[] = [
+          'rg', 'data_nascimento', 'cidade', 'endereco', 
+          'contato_emergencia_nome', 'contato_emergencia_telefone', 
+          'tipo_sanguineo', 'observacoes_medicas'
+        ];
+        fichaFields.forEach((field) => {
+          if (!existing[field] && init[field]) {
+            (existing as any)[field] = init[field];
+            enriched = true;
+          }
+        });
+        if (enriched) {
+          alterado = true;
+        }
       }
     });
 

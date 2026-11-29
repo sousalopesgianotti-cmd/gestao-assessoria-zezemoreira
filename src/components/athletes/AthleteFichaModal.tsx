@@ -248,7 +248,9 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
                 <div className="col-span-12 sm:col-span-6 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
                   <span className="text-[10px] uppercase font-bold text-slate-500 block">Endereço Residencial / Cidade</span>
                   <span className="font-medium text-slate-900 block mt-0.5 truncate">
-                    {atleta.endereco || atleta.cidade || '— — — — — — — — — — — — — — — —'}
+                    {atleta.endereco && atleta.cidade 
+                      ? `${atleta.endereco} • ${atleta.cidade}` 
+                      : (atleta.endereco || atleta.cidade || '— — — — — — — — — — — — — — — —')}
                   </span>
                 </div>
               </div>
