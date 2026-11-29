@@ -43,6 +43,7 @@ export interface Atleta {
   contato_emergencia_telefone?: string;
   tipo_sanguineo?: string;
   observacoes_medicas?: string;
+  ficha_gerada_em?: string;
   created_at?: string;
 }
 

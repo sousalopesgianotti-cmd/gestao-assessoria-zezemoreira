@@ -279,6 +279,31 @@ export const DataService = {
     return atletas[index];
   },
 
+  registrarEmissaoFicha(id: string): Atleta | null {
+    const atletas = this.getAtletas();
+    const index = atletas.findIndex(a => a.id === id);
+    if (index === -1) return null;
+
+    const agora = new Date().toISOString();
+    atletas[index] = {
+      ...atletas[index],
+      ficha_gerada_em: agora,
+    };
+
+    setStorageItem(STORAGE_KEYS.ATLETAS, atletas);
+
+    // Persistência em Nuvem (Supabase)
+    if (isSupabaseConfigured && supabase) {
+      supabase.from('atletas').update({
+        ficha_gerada_em: agora,
+      }).eq('id', id).then(({ error }) => {
+        if (error) console.warn('Supabase ficha_gerada_em sincronizacao:', error.message);
+      });
+    }
+
+    return atletas[index];
+  },
+
   deleteAtleta(id: string): void {
     const atletas = this.getAtletas();
     const atleta = atletas.find(a => a.id === id);

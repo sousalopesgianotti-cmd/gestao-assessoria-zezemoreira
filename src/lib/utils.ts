@@ -163,3 +163,31 @@ export function calcularItensVarreduraRegua(
   // Ordena por urgência: primeiro os mais atrasados, depois hoje, depois os próximos
   return elegiveis.sort((a, b) => a.diasDiferenca - b.diasDiferenca);
 }
+
+const MESES_EXTENSO = [
+  'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
+];
+
+export function formatDateTime(dateString: string | undefined): string {
+  if (!dateString) return '-';
+  try {
+    const d = new Date(dateString);
+    if (isNaN(d.getTime())) return dateString;
+    const dia = String(d.getDate()).padStart(2, '0');
+    const mes = String(d.getMonth() + 1).padStart(2, '0');
+    const ano = d.getFullYear();
+    const horas = String(d.getHours()).padStart(2, '0');
+    const minutos = String(d.getMinutes()).padStart(2, '0');
+    return `${dia}/${mes}/${ano} às ${horas}:${minutos}`;
+  } catch {
+    return dateString;
+  }
+}
+
+export function formatDataExtensoPadrao(date: Date = new Date(), localidade: string = "São Bernardo do Campo - SP"): string {
+  const dia = date.getDate();
+  const mesExtenso = MESES_EXTENSO[date.getMonth()];
+  const ano = date.getFullYear();
+  return `${localidade}, ${dia} de ${mesExtenso} de ${ano}`;
+}

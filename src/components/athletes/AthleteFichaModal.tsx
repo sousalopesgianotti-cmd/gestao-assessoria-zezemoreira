@@ -19,13 +19,21 @@ import {
   Waves
 } from 'lucide-react';
 import { Atleta, PixConfig } from '@/types';
-import { formatCurrency, formatDate, formatCPF, formatPhone } from '@/lib/utils';
+import { 
+  formatCurrency, 
+  formatDate, 
+  formatCPF, 
+  formatPhone, 
+  formatDataExtensoPadrao,
+  formatDateTime 
+} from '@/lib/utils';
 
 interface AthleteFichaModalProps {
   isOpen: boolean;
   onClose: () => void;
   atleta: Atleta | null;
   pixConfig?: PixConfig;
+  onRegistrarEmissao?: (atletaId: string) => void;
 }
 
 export function AthleteFichaModal({
@@ -33,7 +41,16 @@ export function AthleteFichaModal({
   onClose,
   atleta,
   pixConfig,
+  onRegistrarEmissao,
 }: AthleteFichaModalProps) {
+  const [localDataAssinatura, setLocalDataAssinatura] = React.useState<string>(() => formatDataExtensoPadrao());
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setLocalDataAssinatura(formatDataExtensoPadrao());
+    }
+  }, [isOpen, atleta?.id]);
+
   if (!isOpen || !atleta) return null;
 
   const matriculaStr = `#ZM-${String(atleta.matricula || 1).padStart(3, '0')}`;
@@ -57,10 +74,16 @@ export function AthleteFichaModal({
   };
 
   const handleImprimir = () => {
+    if (atleta) {
+      onRegistrarEmissao?.(atleta.id);
+    }
     window.print();
   };
 
   const handleEnviarWhatsApp = () => {
+    if (atleta) {
+      onRegistrarEmissao?.(atleta.id);
+    }
     const cleanPhone = atleta.whatsapp.replace(/\D/g, '');
     const phoneWithDDI = cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`;
 
@@ -353,8 +376,15 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
                 <strong>TERMO DE CIÊNCIA & RESPONSABILIDADE:</strong> Declaro para os devidos fins de adesão à <strong>Assessoria Esportiva Zezé Moreira</strong> que gozo de perfeitas condições físicas e de saúde para a prática regular de treinamentos esportivos de natação e maratona aquática (mar aberto). Comprometo-me a seguir as diretrizes técnicas e de segurança orientadas pela coordenação e staff técnico, bem como a manter pontuais as mensalidades devidas.
               </div>
 
-              <div className="mt-8 text-center text-xs text-slate-500">
-                Local e Data: ________________________________________, ______ de ___________________ de 2026.
+              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-xs text-slate-700">
+                <span className="font-bold text-slate-800 shrink-0">Local e Data:</span>
+                <input
+                  type="text"
+                  value={localDataAssinatura}
+                  onChange={(e) => setLocalDataAssinatura(e.target.value)}
+                  title="Clique para editar o local ou a data da emissão se necessário"
+                  className="font-semibold text-slate-950 bg-slate-50 hover:bg-slate-100/80 focus:bg-white border-b-2 border-emerald-500/50 focus:border-emerald-600 px-3 py-1 rounded-t-md outline-none transition-all w-full max-w-sm text-center print:border-none print:p-0 print:bg-transparent print:w-auto print:text-left print:font-semibold"
+                />
               </div>
 
               {/* Linhas de Assinatura */}

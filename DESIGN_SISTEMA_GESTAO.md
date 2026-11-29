@@ -300,6 +300,23 @@
     * Atualização no `DataService.getAtletas()` para preencher retroativamente os registros já salvos em cache local ou na nuvem, garantindo que a Ficha de Alice e demais atletas abra 100% preenchida sem linhas tracejadas vazias.
 * **Consequências Positivas:** Experiência de cadastro fluida e unificada, preenchimento automático e consistente de todos os dados da Ficha Cadastral e fim definitivo de campos vazios na visualização do documento oficial.
 
+---
+
+### 17. Automação de Local/Data e Confirmação Inteligente de 2ª Via da Ficha (Decision D21)
+* **Data:** 29/11/2026
+* **Contexto:** A ficha oficial demandava preenchimento automático e padronizado do local ("São Bernardo do Campo") com a data atual por extenso, além de um mecanismo protetivo de confirmação caso o gestor tente gerar a ficha de um atleta que já teve via emitida anteriormente.
+* **Decisão:**
+  * **Local e Data Padrão com Edição Inline:**
+    * A linha de assinatura do Termo de Responsabilidade inicializa automaticamente com `"São Bernardo do Campo - SP, [dia] de [mês por extenso] de [ano]"` (função `formatDataExtensoPadrao`).
+    * Permite edição direta do texto pelo gestor na tela antes da emissão caso deseje alterar cidade ou data, com estilos que removem contornos na impressão (`print:border-none print:bg-transparent`).
+  * **Rastreamento de Emissão da Ficha (`ficha_gerada_em`):**
+    * Adicionado campo `ficha_gerada_em?: string` na entidade `Atleta`.
+    * A data/hora exata da geração é gravada atomicamente quando o usuário clica em `[🖨️ Baixar / Imprimir PDF]` ou `[📱 Enviar via WhatsApp]`.
+  * **Modal de Confirmação para 2ª Via:**
+    * Ao clicar em `[📋 Ficha]` para um atleta que já possui emissão anterior registrada, o sistema intercepta e exibe uma caixa modal amigável com a data/hora da via anterior (`formatDateTime`), solicitando confirmação para abrir a 2ª via.
+    * O botão `[📋 Ficha]` na tabela ganha indicação visual sutil (borda âmbar e tooltip explicativo) informando que o documento já foi emitido.
+* **Consequências Positivas:** Agilidade no fechamento de fichas sem necessidade de digitar local e data, proteção contra duplicidades acidentais e total rastreabilidade da documentação dos atletas.
+
 
 
 

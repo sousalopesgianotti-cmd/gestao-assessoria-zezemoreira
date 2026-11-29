@@ -14,14 +14,14 @@ import {
   ExternalLink,
   DollarSign
 } from 'lucide-react';
-import { formatCurrency, formatPhone, formatCPF } from '@/lib/utils';
+import { formatCurrency, formatPhone, formatCPF, formatDateTime } from '@/lib/utils';
 import { AthleteModal } from './AthleteModal';
 import { AthleteImportModal } from './AthleteImportModal';
 import { AthleteCardModal } from './AthleteCardModal';
 import { AthleteFichaModal } from './AthleteFichaModal';
 import { AthleteDeleteModal } from './AthleteDeleteModal';
 import { AthleteReportModal } from './AthleteReportModal';
-import { Award, Power, Printer, FileText } from 'lucide-react';
+import { Award, Power, Printer, FileText, AlertCircle, X } from 'lucide-react';
 import { DataService } from '@/lib/storage';
 
 interface AthleteListProps {
@@ -50,6 +50,7 @@ export function AthleteList({
   const [selectedAthlete, setSelectedAthlete] = useState<Atleta | null>(null);
   const [selectedAthleteForCard, setSelectedAthleteForCard] = useState<Atleta | null>(null);
   const [selectedAthleteForFicha, setSelectedAthleteForFicha] = useState<Atleta | null>(null);
+  const [atletaParaConfirmarFicha, setAtletaParaConfirmarFicha] = useState<Atleta | null>(null);
   const [athleteToDelete, setAthleteToDelete] = useState<Atleta | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
@@ -293,12 +294,29 @@ export function AthleteList({
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
-                            onClick={() => setSelectedAthleteForFicha(atleta)}
-                            title="Visualizar Ficha Cadastral Oficial e Imprimir PDF"
-                            className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
+                            onClick={() => {
+                              if (atleta.ficha_gerada_em) {
+                                setAtletaParaConfirmarFicha(atleta);
+                              } else {
+                                setSelectedAthleteForFicha(atleta);
+                              }
+                            }}
+                            title={
+                              atleta.ficha_gerada_em
+                                ? `Ficha já emitida em ${formatDateTime(atleta.ficha_gerada_em)} (Clique para abrir 2ª via)`
+                                : "Visualizar Ficha Cadastral Oficial e Imprimir PDF"
+                            }
+                            className={`px-2 py-1 border rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs ${
+                              atleta.ficha_gerada_em
+                                ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200'
+                            }`}
                           >
-                            <FileText className="w-3.5 h-3.5 text-emerald-600" />
-                            Ficha
+                            <FileText className={`w-3.5 h-3.5 ${atleta.ficha_gerada_em ? 'text-amber-600' : 'text-emerald-600'}`} />
+                            <span>Ficha</span>
+                            {atleta.ficha_gerada_em && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" title="Ficha já emitida" />
+                            )}
                           </button>
                           <button
                             onClick={() => setSelectedAthleteForCard(atleta)}
@@ -361,7 +379,95 @@ export function AthleteList({
         onClose={() => setSelectedAthleteForFicha(null)}
         atleta={selectedAthleteForFicha}
         pixConfig={DataService.getPixConfig()}
+        onRegistrarEmissao={(id) => {
+          const updated = DataService.registrarEmissaoFicha(id);
+          if (updated && selectedAthleteForFicha && selectedAthleteForFicha.id === id) {
+            setSelectedAthleteForFicha(updated);
+          }
+        }}
       />
+
+      {/* Modal de Confirmação para Ficha Já Emitida (2ª Via) */}
+      {atletaParaConfirmarFicha && (
+        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div 
+            className="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-200 overflow-hidden animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-400">
+                  <FileText className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm leading-none">Ficha Cadastral Já Emitida</h3>
+                  <span className="text-[10px] text-slate-400 font-mono">Confirmação de 2ª Via</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAtletaParaConfirmarFicha(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                  <AlertCircle className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="font-bold text-slate-900 text-sm truncate">
+                    {atletaParaConfirmarFicha.nome}
+                  </h4>
+                  <p className="text-xs text-slate-500 font-mono mt-0.5">
+                    Matrícula #ZM-{String(atletaParaConfirmarFicha.matricula || 1).padStart(3, '0')} • {atletaParaConfirmarFicha.plano_nome || 'Assessoria'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200/80 text-xs text-amber-950 space-y-1">
+                <span className="text-[10px] uppercase font-bold text-amber-800 tracking-wider block">
+                  Data e hora da emissão anterior:
+                </span>
+                <div className="font-mono font-bold text-slate-900 text-sm">
+                  {formatDateTime(atletaParaConfirmarFicha.ficha_gerada_em)}
+                </div>
+                <p className="text-[11px] text-amber-900 pt-1 leading-snug">
+                  Este atleta já possui uma via oficial da ficha gerada no sistema. Deseja abrir o documento e emitir uma <strong>2ª via atualizada</strong>?
+                </p>
+              </div>
+
+              {/* Botões */}
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setAtletaParaConfirmarFicha(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const at = atletaParaConfirmarFicha;
+                    setAtletaParaConfirmarFicha(null);
+                    setSelectedAthleteForFicha(at);
+                  }}
+                  className="px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Sim, Abrir 2ª Via</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <AthleteDeleteModal
         isOpen={Boolean(athleteToDelete)}
