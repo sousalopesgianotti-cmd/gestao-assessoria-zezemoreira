@@ -251,7 +251,7 @@ export function MensalidadesView({
                       {/* Atleta Info */}
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-slate-900">{m.atleta_nome}</div>
-                        <div className="text-[11px] font-mono text-slate-500">
+                        <div className="text-[11px] font-mono text-slate-500 whitespace-nowrap">
                           {formatPhone(m.atleta_whatsapp || '')}
                         </div>
                       </td>

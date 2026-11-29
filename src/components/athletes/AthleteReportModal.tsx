@@ -184,7 +184,7 @@ export function AthleteReportModal({
                         <td className="py-2 px-3 font-semibold text-slate-900">
                           {atleta.nome}
                         </td>
-                        <td className="py-2 px-3 font-mono text-slate-600">
+                        <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
                           {formatPhone(atleta.whatsapp)}
                         </td>
                         <td className="py-2 px-3 font-mono text-slate-500">

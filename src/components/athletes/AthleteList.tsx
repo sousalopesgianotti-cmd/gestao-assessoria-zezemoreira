@@ -183,13 +183,13 @@ export function AthleteList({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <th className="py-3 px-4">Atleta</th>
-                <th className="py-3 px-4">WhatsApp / Contato</th>
-                <th className="py-3 px-4">Vencimento Mensal</th>
-                <th className="py-3 px-4">Plano & Valor</th>
-                <th className="py-3 px-4">Pagamento</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Ações</th>
+                <th className="py-3 px-4 whitespace-nowrap">Atleta</th>
+                <th className="py-3 px-4 whitespace-nowrap">WhatsApp / Contato</th>
+                <th className="py-3 px-4 whitespace-nowrap">Vencimento Mensal</th>
+                <th className="py-3 px-4 whitespace-nowrap">Plano & Valor</th>
+                <th className="py-3 px-4 whitespace-nowrap">Pagamento</th>
+                <th className="py-3 px-4 whitespace-nowrap">Status</th>
+                <th className="py-3 px-4 text-right whitespace-nowrap">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
@@ -221,23 +221,23 @@ export function AthleteList({
                       </td>
 
                       {/* WhatsApp */}
-                      <td className="py-3.5 px-4 font-mono">
+                      <td className="py-3.5 px-4 font-mono whitespace-nowrap">
                         <a
                           href={waLink}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 font-semibold hover:underline"
+                          className="inline-flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 font-semibold hover:underline whitespace-nowrap"
                         >
-                          <Phone className="w-3.5 h-3.5" />
-                          {formatPhone(atleta.whatsapp)}
-                          <ExternalLink className="w-2.5 h-2.5 text-emerald-500" />
+                          <Phone className="w-3.5 h-3.5 shrink-0" />
+                          <span className="whitespace-nowrap">{formatPhone(atleta.whatsapp)}</span>
+                          <ExternalLink className="w-2.5 h-2.5 text-emerald-500 shrink-0" />
                         </a>
                       </td>
 
                       {/* Vencimento */}
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 font-semibold text-slate-800 text-[11px]">
-                          <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 font-semibold text-slate-800 text-[11px] whitespace-nowrap">
+                          <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                           Todo dia {atleta.dia_vencimento}
                         </span>
                       </td>
