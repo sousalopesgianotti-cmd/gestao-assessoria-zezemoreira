@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { 
   Users, 
   CreditCard, 
@@ -11,7 +12,9 @@ import {
   ShieldCheck,
   Smartphone,
   ChevronRight,
-  Settings
+  Settings,
+  KeyRound,
+  LogOut
 } from 'lucide-react';
 import { PixConfig } from '@/types';
 
@@ -25,6 +28,10 @@ interface SidebarProps {
   whatsAppConectado: boolean;
   pixConfig?: PixConfig;
   onOpenPixConfig?: () => void;
+  onOpenAlterarCredenciais?: () => void;
+  onLogout?: () => void;
+  usuarioNome?: string;
+  usuarioEmail?: string;
 }
 
 export function Sidebar({ 
@@ -34,7 +41,11 @@ export function Sidebar({
   totalAtrasadas, 
   whatsAppConectado,
   pixConfig,
-  onOpenPixConfig
+  onOpenPixConfig,
+  onOpenAlterarCredenciais,
+  onLogout,
+  usuarioNome,
+  usuarioEmail
 }: SidebarProps) {
   const menuItems: Array<{
     id: TabType;
@@ -68,8 +79,13 @@ export function Sidebar({
       {/* Brand Header */}
       <div className="p-5 border-b border-slate-800/80">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center font-bold text-white text-lg shadow-lg shadow-emerald-900/40">
-            ZM
+          <div className="relative w-10 h-10 rounded-xl overflow-hidden bg-slate-950 border border-slate-700 shadow-lg shadow-emerald-900/30 shrink-0">
+            <Image
+              src="/images/touca_zeze_moreira.jpg"
+              alt="Team Zezé Moreira"
+              fill
+              className="object-cover object-center scale-110"
+            />
           </div>
           <div>
             <h1 className="font-bold text-sm tracking-wide text-white leading-tight">
@@ -159,18 +175,39 @@ export function Sidebar({
       </div>
 
       {/* User / Admin Profile */}
-      <div className="p-4 border-t border-slate-800/80 bg-slate-950/40 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center text-xs font-bold text-emerald-400">
-            AG
+      <div className="p-3.5 border-t border-slate-800/80 bg-slate-950/60 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-emerald-400 shrink-0">
+            {usuarioNome ? usuarioNome.split(' ').map(n => n[0]).slice(0, 2).join('') : 'AG'}
           </div>
           <div className="overflow-hidden">
-            <p className="text-xs font-semibold text-white truncate">André Gianotti</p>
+            <p className="text-xs font-semibold text-white truncate" title={usuarioEmail}>
+              {usuarioNome || 'André Gianotti'}
+            </p>
             <p className="text-[10px] text-slate-400 flex items-center gap-1">
               <ShieldCheck className="w-2.5 h-2.5 text-emerald-400" />
-              Gestor Administrador
+              Administrador
             </p>
           </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenAlterarCredenciais}
+            title="Alterar Senha e Acesso"
+            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onLogout}
+            title="Encerrar Sessão (Sair)"
+            className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/60 text-slate-400 hover:text-rose-300 transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
     </aside>

@@ -229,6 +229,37 @@
   * *Alerta nativo do navegador (`confirm`):* Descartado por não permitir desmarcar atletas nem exibir dados formatados.
 * **Consequências Positivas:** Comunicação precisa, respeito ao ciclo individual de cada atleta, redução do risco de mensagens indevidas e controle absoluto nas mãos do gestor.
 
+---
+
+### 14. Portal de Autenticação, Proteção de Acesso e Gestão de Credenciais Multi-Perfil (Decision D18)
+* **Data:** 28/11/2026
+* **Contexto:** Com a previsão iminente de acesso dos atletas à plataforma, o sistema necessita de uma tela de login profissional para o Administrador, protegendo as informações financeiras e cadastrais sensíveis, além de permitir alteração de usuário/senha pelo gestor e preparar a arquitetura de múltiplos perfis (`admin` e `atleta`).
+* **Decisão:**
+  * **Tela de Login Temática & UX:**
+    * Fundo em alta resolução remetendo à maratona aquática/águas abertas com camada de vidro fosco (`backdrop-blur-md`).
+    * Exibição em destaque da logo oficial da touca **Team Zezé Moreira**.
+    * Inputs controlados inicializados rigorosamente vazios (`autoComplete="off"`).
+    * Monitoramento em tempo real de `CapsLock` ativo com aviso visual imediato.
+    * Botões de alternância (`Eye`/`EyeOff`) para revelar/ocultar senha.
+    * Checkbox *"Lembrar de mim"* (persistência em `localStorage` vs sessão temporária em `sessionStorage`).
+  * **Credenciais Iniciais & Estrutura de Usuários:**
+    * Usuário Admin: `andre_lopes2003@yahoo.com.br`
+    * Senha Inicial: `Diplomata9864!`
+    * Objeto de Sessão: `{ id, email, nome, role: 'admin' | 'atleta' }`.
+  * **Gestão de Senha & Modal no Painel:**
+    * Modal `AlterarCredenciaisModal` acessível diretamente pelo menu do Administrador.
+    * Exigência da senha atual para autorizar troca de e-mail e nova senha.
+    * Persistência sincronizada híbrida (Supabase PostgreSQL + Storage local).
+  * **Proteção Global de Rotas:**
+    * `AuthContext` como guardião raiz da aplicação (`src/context/AuthContext.tsx`).
+    * Caso `isAuthenticated === false`, a interface renderiza exclusivamente a `LoginView`.
+    * Botão de *"Sair / Encerrar Sessão"* no rodapé do Sidebar.
+* **Alternativas Consideradas:**
+  * *Supabase Auth Nativo (GoTrue JWT):* Descartado para evitar overhead burocrático de convites por e-mail para os 36 atletas, preferindo acesso direto simplificado (ex: por CPF).
+  * *Controle puramente local sem nuvem:* Descartado para garantir sincronização entre múltiplos dispositivos do gestor.
+* **Consequências Positivas:** Segurança reforçada dos dados da assessoria, visual de alto padrão esportivo alinhado à marca Zezé Moreira e arquitetura 100% pronta para a futura área dos atletas.
+
+
 
 
 

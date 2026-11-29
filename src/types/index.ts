@@ -107,3 +107,25 @@ export interface ItemVarredura {
   descricaoPrazo: string;
   selecionado: boolean;
 }
+
+export type PapelUsuario = 'admin' | 'atleta';
+
+export interface Usuario {
+  id: string;
+  email: string;
+  senha: string;
+  nome: string;
+  papel: PapelUsuario;
+  matricula_atleta?: number;
+  avatar_url?: string;
+  criado_em?: string;
+  atualizado_em?: string;
+}
+
+export interface SessaoUsuario {
+  usuario: Omit<Usuario, 'senha'>;
+  token: string;
+  lembrar: boolean;
+  autenticadoEm: string;
+}
+

@@ -1,4 +1,4 @@
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig } from '@/types';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario } from '@/types';
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
 
@@ -6,6 +6,16 @@ export const DEFAULT_PIX_CONFIG: PixConfig = {
   tipo: 'Celular',
   chave: '11 95304-7051',
   titular: 'Assessoria Esportiva Zezé Moreira',
+};
+
+export const DEFAULT_ADMIN_USER: Usuario = {
+  id: 'usr_admin_zeze_01',
+  email: 'andre_lopes2003@yahoo.com.br',
+  senha: 'Diplomata9864!',
+  nome: 'André Gianotti',
+  papel: 'admin',
+  criado_em: '2026-11-28T00:00:00.000Z',
+  atualizado_em: '2026-11-28T00:00:00.000Z',
 };
 
 const STORAGE_KEYS = {
@@ -17,6 +27,9 @@ const STORAGE_KEYS = {
   WHATSAPP_STATUS: 'zeze_moreira_whatsapp_status_v3',
   MAX_MATRICULA: 'zeze_moreira_max_matricula_v3',
   PIX_CONFIG: 'zeze_moreira_pix_config_v3',
+  USUARIOS: 'zeze_moreira_usuarios_v3',
+  SESSAO_PERSISTENTE: 'zeze_moreira_sessao_persistente_v3',
+  SESSAO_TEMPORARIA: 'zeze_moreira_sessao_temporaria_v3',
 };
 
 function getStorageItem<T>(key: string, defaultValue: T): T {
@@ -39,6 +52,28 @@ function setStorageItem<T>(key: string, value: T): void {
     console.error(`Erro ao salvar localStorage ${key}:`, error);
   }
 }
+
+function getSessionStorageItem<T>(key: string, defaultValue: T): T {
+  if (typeof window === 'undefined') return defaultValue;
+  try {
+    const item = sessionStorage.getItem(key);
+    return item ? JSON.parse(item) : defaultValue;
+  } catch (error) {
+    console.error(`Erro ao ler sessionStorage ${key}:`, error);
+    return defaultValue;
+  }
+}
+
+function setSessionStorageItem<T>(key: string, value: T): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+    window.dispatchEvent(new Event('zeze_storage_updated'));
+  } catch (error) {
+    console.error(`Erro ao salvar sessionStorage ${key}:`, error);
+  }
+}
+
 
 export const DataService = {
   // --- SINCRONIZAÇÃO EM NUVEM (SUPABASE) ---
@@ -71,6 +106,18 @@ export const DataService = {
         setStorageItem(STORAGE_KEYS.DESPESAS, resDespesas.data);
         alterou = true;
       }
+
+      // Sincroniza usuários do Supabase se a tabela estiver criada
+      try {
+        const resUsuarios = await supabase.from('usuarios').select('*');
+        if (resUsuarios.data && resUsuarios.data.length > 0) {
+          setStorageItem(STORAGE_KEYS.USUARIOS, resUsuarios.data);
+          alterou = true;
+        }
+      } catch (uErr) {
+        // Tabela ainda opcional no Supabase
+      }
+
       return alterou;
     } catch (err) {
       console.warn('Sincronização em nuvem Supabase em background:', err);
@@ -613,6 +660,166 @@ export const DataService = {
       total_despesas,
       saldo_liquido,
       taxa_inadimplencia_percentual,
+    };
+  },
+
+  // --- GESTÃO DE USUÁRIOS E AUTENTICAÇÃO ---
+  getUsuarios(): Usuario[] {
+    const list = getStorageItem<Usuario[]>(STORAGE_KEYS.USUARIOS, [DEFAULT_ADMIN_USER]);
+    if (!list || list.length === 0) {
+      this.saveUsuarios([DEFAULT_ADMIN_USER]);
+      return [DEFAULT_ADMIN_USER];
+    }
+    const adminExiste = list.some(u => u.papel === 'admin');
+    if (!adminExiste) {
+      list.unshift(DEFAULT_ADMIN_USER);
+      this.saveUsuarios(list);
+    }
+    return list;
+  },
+
+  saveUsuarios(usuarios: Usuario[]): void {
+    setStorageItem(STORAGE_KEYS.USUARIOS, usuarios);
+  },
+
+  saveUsuario(usuario: Usuario): void {
+    const list = this.getUsuarios();
+    const index = list.findIndex(u => u.id === usuario.id || u.email.toLowerCase() === usuario.email.toLowerCase());
+    if (index >= 0) {
+      list[index] = usuario;
+    } else {
+      list.push(usuario);
+    }
+    this.saveUsuarios(list);
+
+    if (isSupabaseConfigured && supabase) {
+      Promise.resolve(supabase.from('usuarios').upsert(usuario)).catch((err: any) => {
+        console.warn('Erro ao sincronizar usuário no Supabase:', err);
+      });
+    }
+  },
+
+  getSessao(): SessaoUsuario | null {
+    const temporaria = getSessionStorageItem<SessaoUsuario | null>(STORAGE_KEYS.SESSAO_TEMPORARIA, null);
+    if (temporaria) return temporaria;
+
+    const persistente = getStorageItem<SessaoUsuario | null>(STORAGE_KEYS.SESSAO_PERSISTENTE, null);
+    if (persistente) return persistente;
+
+    return null;
+  },
+
+  setSessao(sessao: SessaoUsuario, lembrar: boolean): void {
+    if (lembrar) {
+      setStorageItem(STORAGE_KEYS.SESSAO_PERSISTENTE, sessao);
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem(STORAGE_KEYS.SESSAO_TEMPORARIA);
+      }
+    } else {
+      setSessionStorageItem(STORAGE_KEYS.SESSAO_TEMPORARIA, sessao);
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEYS.SESSAO_PERSISTENTE);
+      }
+    }
+  },
+
+  clearSessao(): void {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEYS.SESSAO_PERSISTENTE);
+      sessionStorage.removeItem(STORAGE_KEYS.SESSAO_TEMPORARIA);
+      window.dispatchEvent(new Event('zeze_storage_updated'));
+    }
+  },
+
+  autenticar(emailOuUsuario: string, senhaDigitada: string, lembrar: boolean = false): { success: boolean; message: string; sessao?: SessaoUsuario } {
+    const termo = (emailOuUsuario || '').trim().toLowerCase();
+    const senha = (senhaDigitada || '').trim();
+
+    if (!termo) {
+      return { success: false, message: 'Por favor, informe seu usuário ou e-mail.' };
+    }
+    if (!senha) {
+      return { success: false, message: 'Por favor, informe sua senha de acesso.' };
+    }
+
+    const usuarios = this.getUsuarios();
+    const user = usuarios.find(u => u.email.toLowerCase() === termo || u.nome.toLowerCase() === termo);
+
+    if (!user) {
+      return { success: false, message: 'Usuário ou e-mail não encontrado.' };
+    }
+
+    if (user.senha !== senha) {
+      return { 
+        success: false, 
+        message: 'Senha incorreta. Verifique maiúsculas/minúsculas e se a tecla Caps Lock está ativada.' 
+      };
+    }
+
+    const { senha: _, ...usuarioSemSenha } = user;
+    const sessao: SessaoUsuario = {
+      usuario: usuarioSemSenha,
+      token: `tok_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      lembrar,
+      autenticadoEm: new Date().toISOString(),
+    };
+
+    this.setSessao(sessao, lembrar);
+
+    return {
+      success: true,
+      message: `Bem-vindo de volta, ${user.nome}!`,
+      sessao,
+    };
+  },
+
+  alterarCredenciaisAdmin(
+    senhaAtual: string, 
+    novoEmail: string, 
+    novaSenha?: string
+  ): { success: boolean; message: string; usuario?: Usuario } {
+    const usuarios = this.getUsuarios();
+    const adminIndex = usuarios.findIndex(u => u.papel === 'admin');
+
+    if (adminIndex === -1) {
+      return { success: false, message: 'Administrador não localizado na base.' };
+    }
+
+    const admin = usuarios[adminIndex];
+
+    if (admin.senha !== senhaAtual.trim()) {
+      return { success: false, message: 'A Senha Atual digitada está incorreta.' };
+    }
+
+    const emailLimpo = (novoEmail || '').trim().toLowerCase();
+    if (!emailLimpo || !emailLimpo.includes('@')) {
+      return { success: false, message: 'Informe um endereço de e-mail válido.' };
+    }
+
+    admin.email = emailLimpo;
+
+    if (novaSenha && novaSenha.trim() !== '') {
+      if (novaSenha.trim().length < 6) {
+        return { success: false, message: 'A nova senha deve possuir no mínimo 6 caracteres.' };
+      }
+      admin.senha = novaSenha.trim();
+    }
+
+    admin.atualizado_em = new Date().toISOString();
+
+    usuarios[adminIndex] = admin;
+    this.saveUsuarios(usuarios);
+
+    const sessaoAtual = this.getSessao();
+    if (sessaoAtual && sessaoAtual.usuario.papel === 'admin') {
+      sessaoAtual.usuario.email = admin.email;
+      this.setSessao(sessaoAtual, sessaoAtual.lembrar);
+    }
+
+    return {
+      success: true,
+      message: 'Credenciais atualizadas com sucesso!',
+      usuario: admin,
     };
   }
 };

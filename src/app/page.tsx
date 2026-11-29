@@ -12,12 +12,17 @@ import { PixConfigModal } from '@/components/whatsapp/PixConfigModal';
 import { ReguaConfirmModal } from '@/components/whatsapp/ReguaConfirmModal';
 import { BaixaModal } from '@/components/finance/BaixaModal';
 import { AthleteCardModal } from '@/components/athletes/AthleteCardModal';
+import { LoginView } from '@/components/auth/LoginView';
+import { AlterarCredenciaisModal } from '@/components/auth/AlterarCredenciaisModal';
+import { useAuth } from '@/context/AuthContext';
 import { DataService, DEFAULT_PIX_CONFIG } from '@/lib/storage';
 import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura } from '@/types';
 import { buildWhatsAppMessage, calcularItensVarreduraRegua } from '@/lib/utils';
 
 export default function Home() {
+  const { isAuthenticated, isLoading, usuario, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
+  const [isAlterarCredenciaisOpen, setIsAlterarCredenciaisOpen] = useState<boolean>(false);
   
   // Mês e Ano de navegação (Início oficial das cobranças em Dezembro/2026)
   const [mesSelecionado, setMesSelecionado] = useState<number>(12);
@@ -205,6 +210,21 @@ export default function Home() {
 
   const totalAtrasadas = mensalidades.filter(m => m.status === 'atrasado').length;
 
+  if (isLoading) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center bg-slate-950 text-white font-sans">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-10 h-10 border-4 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
+          <p className="text-xs font-semibold text-slate-400 tracking-wider uppercase">Carregando Sistema...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginView />;
+  }
+
   return (
     <div className="flex min-h-screen bg-slate-50 font-sans">
       {/* Sidebar Lateral */}
@@ -216,6 +236,10 @@ export default function Home() {
         whatsAppConectado={whatsAppStatus.conectado}
         pixConfig={pixConfig}
         onOpenPixConfig={() => setIsPixModalOpen(true)}
+        onOpenAlterarCredenciais={() => setIsAlterarCredenciaisOpen(true)}
+        onLogout={logout}
+        usuarioNome={usuario?.nome}
+        usuarioEmail={usuario?.email}
       />
 
       {/* Main Content Area */}
@@ -328,6 +352,12 @@ export default function Home() {
           isOpen={Boolean(atletaParaCardPosCadastro)}
           onClose={() => setAtletaParaCardPosCadastro(null)}
           atleta={atletaParaCardPosCadastro}
+        />
+
+        {/* Modal de Alteração de Credenciais do Administrador */}
+        <AlterarCredenciaisModal
+          isOpen={isAlterarCredenciaisOpen}
+          onClose={() => setIsAlterarCredenciaisOpen(false)}
         />
       </main>
     </div>
