@@ -1,5 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { PixConfig, Mensalidade, ItemVarredura, TreinoEvento } from "@/types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -41,8 +42,6 @@ export function formatPhone(phone: string): string {
   }
   return phone;
 }
-
-import { PixConfig, Mensalidade, ItemVarredura } from '@/types';
 
 export const CHAVE_PIX_ASSESSORIA = "11 95304-7051"; // Chave Pix padrão do administrador
 export const NOME_ASSESSORIA = "Assessoria Zezé Moreira";
@@ -191,3 +190,40 @@ export function formatDataExtensoPadrao(date: Date = new Date(), localidade: str
   const ano = date.getFullYear();
   return `${localidade}, ${dia} de ${mesExtenso} de ${ano}`;
 }
+
+export function buildWhatsAppTreinoMessage(treino: TreinoEvento): string {
+  const [ano, mes, dia] = treino.data.split('-');
+  const d = new Date(Number(ano), Number(mes) - 1, Number(dia));
+  const diasSemana = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+  const diaSemanaStr = diasSemana[d.getDay()];
+  const dataFormatada = `${dia}/${mes}/${ano}`;
+
+  const valorStr = treino.valor_entrada === 0 
+    ? 'Gratuito / Isento para atletas da assessoria' 
+    : `R$ ${treino.valor_entrada.toFixed(2).replace('.', ',')} (${treino.descricao_valor || 'Taxa de entrada/day use'})`;
+
+  let listaConfirmados = '';
+  if (treino.participantes.length > 0) {
+    listaConfirmados = `\n\n👥 *ATLETAS CONFIRMADOS (${treino.participantes.length}):*\n` +
+      treino.participantes.map((p, idx) => `✅ ${idx + 1}. ${p.nome}${p.is_convidado ? ' (Convidado)' : ''}`).join('\n');
+  } else {
+    listaConfirmados = '\n\n👥 *ATLETAS CONFIRMADOS:* Seja o primeiro a confirmar presença!';
+  }
+
+  const parceriaStr = treino.parceria ? `\n🤝 *Parceria:* ${treino.parceria}` : '';
+  const mapsStr = treino.link_maps ? `\n🗺️ *Localização (GPS):* ${treino.link_maps}` : '';
+  const obsStr = treino.observacoes ? `\n\n⚠️ *Orientações:* ${treino.observacoes}` : '';
+
+  return `🌊 *ASSESSORIA ESPORTIVA ZEZÉ MOREIRA — TREINO OFICIAL* 🏊‍♂️
+
+📍 *${treino.titulo.toUpperCase()}*${treino.subtitulo ? `\n_${treino.subtitulo}_` : ''}
+📅 *Data:* ${diaSemanaStr}, ${dataFormatada}
+⏰ *Horário:* ${treino.horario_inicio}${treino.horario_termino ? ` até ${treino.horario_termino}` : ''}
+📍 *Local:* ${treino.local_nome}
+🏠 *Endereço:* ${treino.endereco}${mapsStr}${parceriaStr}
+💵 *Valor de Entrada:* ${valorStr}${listaConfirmados}${obsStr}
+
+📲 *Confirme sua presença com a coordenação técnica!*
+_Assessoria Esportiva Zezé Moreira • Desde 1990_`;
+}
+

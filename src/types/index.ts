@@ -138,3 +138,41 @@ export interface SessaoUsuario {
   autenticadoEm: string;
 }
 
+// ==========================================
+// Módulo de Calendário de Treinos & Provas
+// ==========================================
+export type CategoriaTreino = 'travessia' | 'especial' | 'prova' | 'piscina';
+
+export interface ParticipanteTreino {
+  atleta_id?: string;
+  nome: string;
+  whatsapp?: string;
+  is_convidado: boolean;
+  entrada_paga: boolean;
+  data_confirmacao: string;
+}
+
+export interface TreinoEvento {
+  id: string;
+  titulo: string;
+  subtitulo?: string;
+  categoria: CategoriaTreino;
+  data: string; // YYYY-MM-DD
+  horario_inicio: string; // HH:mm
+  horario_termino?: string; // HH:mm
+  local_nome: string;
+  endereco: string;
+  link_maps?: string;
+  valor_entrada: number;
+  descricao_valor?: string;
+  banner_url?: string;
+  parceria?: string;
+  observacoes?: string;
+  vagas_limite?: number;
+  participantes: ParticipanteTreino[];
+  status: 'agendado' | 'em_andamento' | 'concluido' | 'cancelado';
+  criado_em: string;
+  atualizado_em: string;
+}
+
+

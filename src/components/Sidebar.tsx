@@ -14,16 +14,19 @@ import {
   ChevronRight,
   Settings,
   KeyRound,
-  LogOut
+  LogOut,
+  CalendarDays,
+  Waves
 } from 'lucide-react';
 import { PixConfig } from '@/types';
 
-export type TabType = 'dashboard' | 'atletas' | 'mensalidades' | 'despesas' | 'fechamento' | 'whatsapp';
+export type TabType = 'dashboard' | 'atletas' | 'treinos' | 'mensalidades' | 'despesas' | 'fechamento' | 'whatsapp';
 
 interface SidebarProps {
   activeTab: TabType;
   setActiveTab: (tab: TabType) => void;
   totalAtletas: number;
+  totalTreinos?: number;
   totalAtrasadas: number;
   whatsAppConectado: boolean;
   pixConfig?: PixConfig;
@@ -38,6 +41,7 @@ export function Sidebar({
   activeTab, 
   setActiveTab, 
   totalAtletas, 
+  totalTreinos,
   totalAtrasadas, 
   whatsAppConectado,
   pixConfig,
@@ -56,6 +60,13 @@ export function Sidebar({
   }> = [
     { id: 'dashboard', label: 'Painel Geral', icon: Activity },
     { id: 'atletas', label: 'Atletas', icon: Users, badge: totalAtletas, badgeColor: 'bg-emerald-100 text-emerald-800' },
+    { 
+      id: 'treinos', 
+      label: 'Calendário de Treinos', 
+      icon: CalendarDays, 
+      badge: totalTreinos ? `${totalTreinos}` : undefined,
+      badgeColor: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' 
+    },
     { 
       id: 'mensalidades', 
       label: 'Mensalidades & Cobrança', 

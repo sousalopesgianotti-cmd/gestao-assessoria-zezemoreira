@@ -1,5 +1,5 @@
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario } from '@/types';
-import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS } from './mock-data';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento } from '@/types';
+import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS, INITIAL_TREINOS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
 
 export const DEFAULT_PIX_CONFIG: PixConfig = {
@@ -31,6 +31,7 @@ const STORAGE_KEYS = {
   SESSAO_PERSISTENTE: 'zeze_moreira_sessao_persistente_v3',
   SESSAO_TEMPORARIA: 'zeze_moreira_sessao_temporaria_v3',
   CREDENCIAIS_LEMBRADAS: 'zeze_moreira_credenciais_lembradas_v3',
+  TREINOS: 'zeze_moreira_treinos_v1',
 };
 
 function getStorageItem<T>(key: string, defaultValue: T): T {
@@ -906,5 +907,156 @@ export const DataService = {
       message: 'Credenciais atualizadas com sucesso!',
       usuario: admin,
     };
+  },
+
+  // ==========================================
+  // Calendário de Treinos & Eventos
+  // ==========================================
+  getTreinos(ano?: number, mes?: number): TreinoEvento[] {
+    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    let filtrados = [...list];
+
+    if (ano) {
+      filtrados = filtrados.filter((t) => {
+        const [a] = t.data.split('-');
+        return Number(a) === ano;
+      });
+    }
+
+    if (mes) {
+      filtrados = filtrados.filter((t) => {
+        const [, m] = t.data.split('-');
+        return Number(m) === mes;
+      });
+    }
+
+    // Ordenação cronológica por data e horário
+    return filtrados.sort((a, b) => {
+      const cmp = a.data.localeCompare(b.data);
+      if (cmp !== 0) return cmp;
+      return a.horario_inicio.localeCompare(b.horario_inicio);
+    });
+  },
+
+  saveTreinos(treinos: TreinoEvento[]): void {
+    setStorageItem(STORAGE_KEYS.TREINOS, treinos);
+  },
+
+  saveTreino(treino: TreinoEvento): TreinoEvento {
+    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    const index = list.findIndex((t) => t.id === treino.id);
+
+    const agora = new Date().toISOString();
+    const treinoAtualizado: TreinoEvento = {
+      ...treino,
+      atualizado_em: agora,
+    };
+
+    if (index >= 0) {
+      list[index] = treinoAtualizado;
+    } else {
+      treinoAtualizado.criado_em = agora;
+      list.push(treinoAtualizado);
+    }
+
+    this.saveTreinos(list);
+    return treinoAtualizado;
+  },
+
+  deleteTreino(id: string): boolean {
+    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    const novaLista = list.filter((t) => t.id !== id);
+    if (novaLista.length !== list.length) {
+      this.saveTreinos(novaLista);
+      return true;
+    }
+    return false;
+  },
+
+  togglePresencaAtleta(treinoId: string, atleta: Atleta): TreinoEvento | null {
+    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    const treino = list.find((t) => t.id === treinoId);
+    if (!treino) return null;
+
+    const index = treino.participantes.findIndex(
+      (p) => (p.atleta_id && p.atleta_id === atleta.id) || p.nome.toLowerCase() === atleta.nome.toLowerCase()
+    );
+
+    if (index >= 0) {
+      // Remove presença
+      treino.participantes.splice(index, 1);
+    } else {
+      // Adiciona presença
+      treino.participantes.push({
+        atleta_id: atleta.id,
+        nome: atleta.nome,
+        whatsapp: atleta.whatsapp,
+        is_convidado: false,
+        entrada_paga: treino.valor_entrada === 0, // se isento, já nasce como pago
+        data_confirmacao: new Date().toISOString(),
+      });
+    }
+
+    treino.atualizado_em = new Date().toISOString();
+    this.saveTreinos(list);
+    return treino;
+  },
+
+  toggleEntradaPaga(treinoId: string, participanteNome: string): TreinoEvento | null {
+    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    const treino = list.find((t) => t.id === treinoId);
+    if (!treino) return null;
+
+    const participante = treino.participantes.find(
+      (p) => p.nome.toLowerCase() === participanteNome.toLowerCase()
+    );
+    if (participante) {
+      participante.entrada_paga = !participante.entrada_paga;
+      treino.atualizado_em = new Date().toISOString();
+      this.saveTreinos(list);
+      return treino;
+    }
+    return null;
+  },
+
+  addConvidadoTreino(treinoId: string, nome: string, whatsapp?: string): TreinoEvento | null {
+    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    const treino = list.find((t) => t.id === treinoId);
+    if (!treino) return null;
+
+    const existe = treino.participantes.some(
+      (p) => p.nome.toLowerCase() === nome.trim().toLowerCase()
+    );
+    if (!existe) {
+      treino.participantes.push({
+        nome: nome.trim(),
+        whatsapp: whatsapp ? whatsapp.replace(/\D/g, '') : undefined,
+        is_convidado: true,
+        entrada_paga: treino.valor_entrada === 0,
+        data_confirmacao: new Date().toISOString(),
+      });
+      treino.atualizado_em = new Date().toISOString();
+      this.saveTreinos(list);
+      return treino;
+    }
+    return null;
+  },
+
+  removerParticipanteTreino(treinoId: string, participanteNome: string): TreinoEvento | null {
+    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    const treino = list.find((t) => t.id === treinoId);
+    if (!treino) return null;
+
+    const inicialLen = treino.participantes.length;
+    treino.participantes = treino.participantes.filter(
+      (p) => p.nome.toLowerCase() !== participanteNome.toLowerCase()
+    );
+
+    if (treino.participantes.length !== inicialLen) {
+      treino.atualizado_em = new Date().toISOString();
+      this.saveTreinos(list);
+      return treino;
+    }
+    return null;
   }
 };

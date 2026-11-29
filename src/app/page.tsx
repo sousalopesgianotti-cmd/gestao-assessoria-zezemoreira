@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Sidebar, TabType } from '@/components/Sidebar';
 import { DashboardView } from '@/components/DashboardView';
 import { AthleteList } from '@/components/athletes/AthleteList';
+import { TreinosView } from '@/components/treinos/TreinosView';
 import { MensalidadesView } from '@/components/finance/MensalidadesView';
 import { DespesasView } from '@/components/finance/DespesasView';
 import { FechamentoMensalView } from '@/components/finance/FechamentoMensalView';
@@ -16,7 +17,7 @@ import { LoginView } from '@/components/auth/LoginView';
 import { AlterarCredenciaisModal } from '@/components/auth/AlterarCredenciaisModal';
 import { useAuth } from '@/context/AuthContext';
 import { DataService, DEFAULT_PIX_CONFIG } from '@/lib/storage';
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura } from '@/types';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura, TreinoEvento } from '@/types';
 import { buildWhatsAppMessage, calcularItensVarreduraRegua } from '@/lib/utils';
 
 export default function Home() {
@@ -31,6 +32,7 @@ export default function Home() {
   // Estados dos Dados
   const [planos, setPlanos] = useState<Plano[]>([]);
   const [atletas, setAtletas] = useState<Atleta[]>([]);
+  const [treinos, setTreinos] = useState<TreinoEvento[]>([]);
   const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
   const [despesas, setDespesas] = useState<Despesa[]>([]);
   const [disparos, setDisparos] = useState<DisparoWhatsApp[]>([]);
@@ -69,6 +71,7 @@ export default function Home() {
   const loadData = () => {
     const pl = DataService.getPlanos();
     const atl = DataService.getAtletas();
+    const tr = DataService.getTreinos();
     const mens = DataService.getMensalidades(mesSelecionado, anoSelecionado);
     const desp = DataService.getDespesas(mesSelecionado, anoSelecionado);
     const disp = DataService.getDisparos();
@@ -78,6 +81,7 @@ export default function Home() {
 
     setPlanos(pl);
     setAtletas(atl);
+    setTreinos(tr);
     setMensalidades(mens);
     setDespesas(desp);
     setDisparos(disp);
@@ -232,6 +236,7 @@ export default function Home() {
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         totalAtletas={atletas.length}
+        totalTreinos={treinos.length}
         totalAtrasadas={totalAtrasadas}
         whatsAppConectado={whatsAppStatus.conectado}
         pixConfig={pixConfig}
@@ -265,6 +270,10 @@ export default function Home() {
             onToggleStatusAtleta={handleToggleStatusAtleta}
             onImportAtletas={handleImportAtletas}
           />
+        )}
+
+        {activeTab === 'treinos' && (
+          <TreinosView atletas={atletas} />
         )}
 
         {activeTab === 'mensalidades' && (

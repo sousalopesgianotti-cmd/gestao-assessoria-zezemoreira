@@ -333,6 +333,25 @@
     * Arquivos gerados nomeados como `Ficha_Cadastral_[Nome_do_Atleta]_ZM[Matricula].pdf` (ex: `Ficha_Cadastral_Alice_de_Carvalho_Cury_ZM001.pdf`).
 * **Consequências Positivas:** Download imediato da ficha em PDF com 1 clique, zero risco de impressão da tabela de fundo e fluxo de envio para WhatsApp com PDF baixado e orientações visuais claras.
 
+---
+
+### 19. Módulo de Calendário de Treinos Externos & Provas com Visão em Cards e Grade (Decision D23)
+* **Data:** 29/11/2026
+* **Contexto:** A assessoria entrega treinos presenciais em locais externos todos os meses (ex.: Riacho Grande, Ilha das Palmas, praias e represas), com taxas de entrada/day use, diferentes horários, endereços e necessidade de divulgar flyers oficiais com lista de confirmação de presença.
+* **Decisão:**
+  * **Nova Aba Dedicada no Menu Lateral:** `[📅 Calendário de Treinos]` com badge do total de eventos agendados.
+  * **Alternador de Visões:**
+    * **Visão Cards / Kanban (Padrão):** Cards visuais com foto oficial/flyer de divulgação, data e horário de início ("todos na água"), local com rota no Google Maps, taxa de entrada/day use, miniaturas dos atletas confirmados e ações rápidas (`Presenças`, `WhatsApp`, `Editar`, `Excluir`).
+    * **Visão Grade Mensal:** Grade clássica de 7 colunas (Domingo a Sábado) com destaque nos dias de treino e chip interativo clicável.
+  * **Filtros e Linha do Tempo:** Seletor de Ano (`2026`, `2027`, `2028`), filtro por Mês (`Janeiro` a `Dezembro`) e categorias (`Travessia`, `Treino Especial`, `Prova Oficial`, `Piscina`).
+  * **Gestão de Presença & Chamada (`TreinoPresencaModal`):**
+    * Seleção com 1 clique a partir dos 36 atletas cadastrados no sistema.
+    * Indicador do status do pagamento da taxa de entrada do local (`Entrada Paga ✅` / `Entrada Pendente ⏳`).
+    * Possibilidade de cadastrar convidados e atletas parceiros avulsos.
+  * **Divulgação Rápida no WhatsApp:** Gerador de mensagem formatada oficial com data, horário, local, link de GPS, valor da taxa do local e lista nominal numerada de todos os atletas confirmados.
+  * **Carga Inicial Real:** Banners oficiais salvos em `/public/images/treinos/` e treinos pré-cadastrados (Travessia em Riacho Grande no dia 13/12/2026 e Treino Especial na Ilha das Palmas em 06/03/2027 com parceria de Márcio Latuf Assessoria).
+* **Consequências Positivas:** Centralização do planejamento anual de eventos externos, controle de custos de entrada dos locais, facilidade de convocação dos atletas e interface 100% responsiva para computadores e celulares.
+
 
 
 
