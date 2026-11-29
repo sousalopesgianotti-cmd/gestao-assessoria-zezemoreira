@@ -317,6 +317,22 @@
     * O botão `[📋 Ficha]` na tabela ganha indicação visual sutil (borda âmbar e tooltip explicativo) informando que o documento já foi emitido.
 * **Consequências Positivas:** Agilidade no fechamento de fichas sem necessidade de digitar local e data, proteção contra duplicidades acidentais e total rastreabilidade da documentação dos atletas.
 
+---
+
+### 18. Geração Direta de PDF de Alta Resolução, Isolamento Estrito de Impressão e Fluxo de Envio WhatsApp (Decision D22)
+* **Data:** 29/11/2026
+* **Contexto:** Identificou-se que a ação de imprimir/salvar PDF acionava a captura da página de fundo (lista com os 36 atletas) e que o envio por WhatsApp transmitia resumo textual em vez do documento oficial da Ficha em PDF.
+* **Decisão:**
+  * **Botões de Ação Dedicados na Barra Superior da Ficha:**
+    * `[📥 Baixar PDF]`: Aciona a renderização de alta resolução (2x scale) via `html2canvas` + `jspdf` e dispara o download direto do arquivo `.pdf` formatado para folha A4 com proporção milimétrica perfeita.
+    * `[🖨️ Imprimir]`: Dispara a janela de impressão nativa do navegador com isolamento visual absoluto da Ficha.
+    * `[📱 Enviar via WhatsApp]`: Dispara o download automático do PDF, copia a imagem de alta definição para a área de transferência (`navigator.clipboard`), abre o WhatsApp Web com texto formalizado e exibe banner instrutivo com as duas opções imediatas (arrastar o PDF ou colar com Ctrl+V).
+  * **Isolamento de Impressão (`@media print`):**
+    * Aplicação de `print:hidden` na listagem geral de atletas em `AthleteList.tsx`, além de regras dedicadas no `globals.css` para `#ficha-atleta-a4` e `#relatorio-atletas-impressao`, eliminando 100% de elementos de fundo na impressão ou exportação.
+  * **Padronização de Nomenclatura:**
+    * Arquivos gerados nomeados como `Ficha_Cadastral_[Nome_do_Atleta]_ZM[Matricula].pdf` (ex: `Ficha_Cadastral_Alice_de_Carvalho_Cury_ZM001.pdf`).
+* **Consequências Positivas:** Download imediato da ficha em PDF com 1 clique, zero risco de impressão da tabela de fundo e fluxo de envio para WhatsApp com PDF baixado e orientações visuais claras.
+
 
 
 

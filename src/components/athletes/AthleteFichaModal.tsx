@@ -6,6 +6,7 @@ import {
   X, 
   Printer, 
   Share2, 
+  Download,
   ShieldCheck, 
   Calendar, 
   Phone, 
@@ -44,10 +45,16 @@ export function AthleteFichaModal({
   onRegistrarEmissao,
 }: AthleteFichaModalProps) {
   const [localDataAssinatura, setLocalDataAssinatura] = React.useState<string>(() => formatDataExtensoPadrao());
+  const [isGeneratingPdf, setIsGeneratingPdf] = React.useState<boolean>(false);
+  const [statusEnvioWhatsApp, setStatusEnvioWhatsApp] = React.useState<{
+    atletaNome: string;
+    filename: string;
+  } | null>(null);
 
   React.useEffect(() => {
     if (isOpen) {
       setLocalDataAssinatura(formatDataExtensoPadrao());
+      setStatusEnvioWhatsApp(null);
     }
   }, [isOpen, atleta?.id]);
 
@@ -73,6 +80,78 @@ export function AthleteFichaModal({
     }
   };
 
+  /**
+   * Gera o PDF com alta fidelidade visual (2x scale) capturando o elemento A4
+   */
+  const gerarPdfFicha = async () => {
+    const element = document.getElementById('ficha-atleta-a4');
+    if (!element || !atleta) return null;
+
+    const html2canvas = (await import('html2canvas')).default;
+    const { jsPDF } = await import('jspdf');
+
+    // Captura o elemento com escala de alta resolução para impressão nítida
+    const canvas = await html2canvas(element, {
+      scale: 2,
+      useCORS: true,
+      logging: false,
+      backgroundColor: '#ffffff',
+    });
+
+    const imgData = canvas.toDataURL('image/jpeg', 0.98);
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const margin = 4;
+    const targetWidth = pageWidth - (margin * 2);
+    const contentHeight = (canvas.height * targetWidth) / canvas.width;
+
+    let finalWidth = targetWidth;
+    let finalHeight = contentHeight;
+    let posX = margin;
+    let posY = margin;
+
+    // Se a altura calculada ultrapassar o limite de uma página A4, ajusta proporcionalmente
+    if (contentHeight > pageHeight - (margin * 2)) {
+      const scaleRatio = (pageHeight - (margin * 2)) / contentHeight;
+      finalHeight = pageHeight - (margin * 2);
+      finalWidth = targetWidth * scaleRatio;
+      posX = (pageWidth - finalWidth) / 2;
+    }
+
+    pdf.addImage(imgData, 'JPEG', posX, posY, finalWidth, finalHeight, undefined, 'FAST');
+
+    const cleanNome = atleta.nome.trim().replace(/\s+/g, '_');
+    const matriculaCodigo = String(atleta.matricula || 1).padStart(3, '0');
+    const filename = `Ficha_Cadastral_${cleanNome}_ZM${matriculaCodigo}.pdf`;
+
+    return { pdf, filename, canvas };
+  };
+
+  /**
+   * Baixa diretamente o arquivo PDF gerado da ficha atual
+   */
+  const handleBaixarPdf = async () => {
+    if (!atleta || isGeneratingPdf) return;
+    try {
+      setIsGeneratingPdf(true);
+      onRegistrarEmissao?.(atleta.id);
+      const result = await gerarPdfFicha();
+      if (result) {
+        result.pdf.save(result.filename);
+      }
+    } catch (err) {
+      console.error('Erro ao gerar PDF da ficha:', err);
+      alert('Não foi possível gerar o arquivo PDF direto. Abrindo janela de impressão...');
+      window.print();
+    } finally {
+      setIsGeneratingPdf(false);
+    }
+  };
+
+  /**
+   * Abre a impressão A4 com isolamento total da ficha
+   */
   const handleImprimir = () => {
     if (atleta) {
       onRegistrarEmissao?.(atleta.id);
@@ -80,46 +159,69 @@ export function AthleteFichaModal({
     window.print();
   };
 
-  const handleEnviarWhatsApp = () => {
-    if (atleta) {
+  /**
+   * Baixa o PDF oficial, copia a imagem de alta resolução para a área de transferência
+   * e abre o WhatsApp do atleta com texto oficial e instruções claras
+   */
+  const handleEnviarWhatsApp = async () => {
+    if (!atleta || isGeneratingPdf) return;
+    try {
+      setIsGeneratingPdf(true);
       onRegistrarEmissao?.(atleta.id);
-    }
-    const cleanPhone = atleta.whatsapp.replace(/\D/g, '');
-    const phoneWithDDI = cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`;
 
-    const texto = `🌊 *FICHA CADASTRAL OFICIAL — ASSESSORIA ESPORTIVA ZEZÉ MOREIRA* 🌊
+      // 1. Gera o PDF de alta fidelidade
+      const result = await gerarPdfFicha();
+      if (result) {
+        // Baixa o arquivo PDF oficial automaticamente na máquina do gestor
+        result.pdf.save(result.filename);
 
-Olá, *${atleta.nome}*! Segue a confirmação oficial da sua matrícula e dados cadastrais na assessoria:
+        // Copia a imagem da ficha para a área de transferência (permite Ctrl+V no WhatsApp)
+        try {
+          result.canvas.toBlob(async (blob) => {
+            if (blob && typeof navigator !== 'undefined' && navigator.clipboard && (window as any).ClipboardItem) {
+              await navigator.clipboard.write([
+                new (window as any).ClipboardItem({ 'image/png': blob })
+              ]);
+            }
+          }, 'image/png');
+        } catch (clipErr) {
+          console.warn('Área de transferência de imagem não suportada no contexto atual:', clipErr);
+        }
 
-📋 *DADOS DA MATRÍCULA:*
-• *Matrícula Oficial:* ${matriculaStr}
-• *Status Cadastral:* ${atleta.status === 'ativo' ? 'Ativo ✅' : 'Inativo ⚠️'}
-• *Data de Ingresso:* ${formatDate(atleta.data_ingresso)}
-• *CPF:* ${formatCPF(atleta.cpf)}
+        // Exibe o banner explicativo no topo do modal
+        setStatusEnvioWhatsApp({
+          atletaNome: atleta.nome,
+          filename: result.filename,
+        });
+      }
 
-🏊‍♂️ *PLANO & TREINAMENTOS:*
-• *Modalidade:* Treinamento em Águas Abertas & Natação
-• *Plano:* ${atleta.plano_nome || 'Assessoria Esportiva'}
-• *Mensalidade:* ${formatCurrency(atleta.valor_mensalidade)} / mês
-• *Dia do Vencimento:* Todo dia ${String(atleta.dia_vencimento).padStart(2, '0')}
-• *Forma de Pagamento:* ${atleta.forma_pagamento_preferencial || 'Pix'}
+      // 2. Abre o WhatsApp com a mensagem oficial da ficha
+      const cleanPhone = atleta.whatsapp.replace(/\D/g, '');
+      const phoneWithDDI = cleanPhone.startsWith('55') ? cleanPhone : `55${cleanPhone}`;
 
-🔑 *DADOS PARA PAGAMENTO PIX:*
-• *Chave Pix (${pixConfig?.tipo || 'Celular'}):* ${pixConfig?.chave || '11 95304-7051'}
-• *Beneficiário:* ${pixConfig?.titular || 'Assessoria Esportiva Zezé Moreira'}
+      const texto = `🌊 *FICHA CADASTRAL OFICIAL — ASSESSORIA ESPORTIVA ZEZÉ MOREIRA* 🌊
 
-Estamos à disposição para qualquer dúvida ou orientação técnica nos treinos!
+Olá, *${atleta.nome}*! Segue a sua *Ficha Cadastral Oficial e Termo de Adesão* (Matrícula *${matriculaStr}*).
+
+📄 O documento oficial em PDF com seus dados cadastrais, plano e condições de treinamento foi emitido pela coordenação técnica da Assessoria Esportiva Zezé Moreira.
+
+Por favor, confira os dados cadastrais e as orientações. Qualquer dúvida estamos à disposição!
 _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
 
-    const encoded = encodeURIComponent(texto);
-    window.open(`https://api.whatsapp.com/send?phone=${phoneWithDDI}&text=${encoded}`, '_blank');
+      const encoded = encodeURIComponent(texto);
+      window.open(`https://api.whatsapp.com/send?phone=${phoneWithDDI}&text=${encoded}`, '_blank');
+    } catch (err) {
+      console.error('Erro ao processar envio para WhatsApp:', err);
+    } finally {
+      setIsGeneratingPdf(false);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:p-0 print:bg-white print:static print:inset-auto print:overflow-visible">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:p-0 print:m-0 print:bg-white print:static print:inset-auto print:overflow-visible">
       {/* Container Principal */}
       <div 
-        className="bg-slate-100 rounded-3xl max-w-4xl w-full my-auto shadow-2xl border border-slate-300 overflow-hidden flex flex-col print:shadow-none print:border-none print:bg-white print:max-w-none print:w-full print:rounded-none"
+        className="bg-slate-100 rounded-3xl max-w-4xl w-full my-auto shadow-2xl border border-slate-300 overflow-hidden flex flex-col print:shadow-none print:border-none print:bg-white print:max-w-none print:w-full print:rounded-none print:m-0 print:p-0"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Barra Superior de Ações (Oculta na Impressão) */}
@@ -139,28 +241,51 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* 1. Botão Baixar PDF */}
+            <button
+              type="button"
+              onClick={handleBaixarPdf}
+              disabled={isGeneratingPdf}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+              title="Baixar arquivo PDF oficial da Ficha Cadastral"
+            >
+              {isGeneratingPdf ? (
+                <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>{isGeneratingPdf ? 'Gerando...' : 'Baixar PDF'}</span>
+            </button>
+
+            {/* 2. Botão Imprimir A4 */}
             <button
               type="button"
               onClick={handleImprimir}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold rounded-xl border border-slate-700 transition-all flex items-center gap-1.5 cursor-pointer"
+              title="Abrir impressão isolada no formato A4"
             >
-              <Printer className="w-4 h-4" />
-              <span>Baixar / Imprimir PDF</span>
+              <Printer className="w-4 h-4 text-cyan-400" />
+              <span>Imprimir</span>
             </button>
 
+            {/* 3. Botão Enviar WhatsApp */}
             <button
               type="button"
               onClick={handleEnviarWhatsApp}
-              className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 hover:text-emerald-300 text-xs font-bold rounded-xl border border-slate-700 transition-all flex items-center gap-1.5 cursor-pointer"
+              disabled={isGeneratingPdf}
+              className="px-3.5 py-2 bg-emerald-950/70 hover:bg-emerald-900/90 disabled:opacity-60 text-emerald-300 hover:text-emerald-200 text-xs font-bold rounded-xl border border-emerald-500/40 transition-all flex items-center gap-1.5 cursor-pointer"
+              title="Baixar PDF oficial e abrir conversa no WhatsApp"
             >
               <Share2 className="w-4 h-4 text-emerald-400" />
               <span>Enviar via WhatsApp</span>
             </button>
 
+            {/* Fechar */}
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer ml-1"
+              title="Fechar"
             >
               <X className="w-5 h-5" />
             </button>
@@ -168,12 +293,57 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
         </div>
 
         {/* Área de Leitura em Tela e Folha Timbrada A4 para Impressão */}
-        <div className="p-4 sm:p-8 overflow-y-auto max-h-[85vh] print:max-h-none print:overflow-visible print:p-0">
+        <div className="p-4 sm:p-8 overflow-y-auto max-h-[85vh] print:max-h-none print:overflow-visible print:p-0 print:m-0">
           
+          {/* Banner de Feedback e Instruções pós-envio via WhatsApp */}
+          {statusEnvioWhatsApp && (
+            <div className="mb-5 bg-slate-900/95 border border-emerald-500/50 rounded-2xl p-4 text-white text-xs flex items-start gap-3 shadow-xl animate-in slide-in-from-top-2 print:hidden max-w-[794px] mx-auto">
+              <div className="p-2 bg-emerald-500/20 text-emerald-400 rounded-xl shrink-0 mt-0.5 border border-emerald-500/30">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-2 flex-1 min-w-0">
+                <div className="flex items-center justify-between">
+                  <h4 className="font-bold text-sm text-emerald-300">
+                    Ficha Cadastral Oficial baixada com sucesso!
+                  </h4>
+                  <button 
+                    onClick={() => setStatusEnvioWhatsApp(null)}
+                    className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-slate-200 leading-relaxed text-xs">
+                  O WhatsApp com <strong>{statusEnvioWhatsApp.atletaNome}</strong> foi aberto. Como os navegadores não podem anexar arquivos automaticamente por segurança, você tem duas formas imediatas de envio:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+                  <div className="p-2.5 bg-emerald-950/60 border border-emerald-500/40 rounded-xl text-emerald-100 flex items-center gap-2.5">
+                    <span className="text-lg">📎</span>
+                    <div>
+                      <p className="font-bold text-white">Opção 1: Arrastar o PDF</p>
+                      <p className="text-emerald-300 text-[10px]">
+                        Arraste o arquivo <strong>{statusEnvioWhatsApp.filename}</strong> para o WhatsApp
+                      </p>
+                    </div>
+                  </div>
+                  <div className="p-2.5 bg-slate-800/80 border border-slate-700 rounded-xl text-slate-200 flex items-center gap-2.5">
+                    <span className="text-lg">📋</span>
+                    <div>
+                      <p className="font-bold text-white">Opção 2: Pressionar Ctrl + V</p>
+                      <p className="text-slate-300 text-[10px]">
+                        A ficha já foi copiada na área de transferência para colar no chat
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Folha A4 Timbrada */}
           <div 
             id="ficha-atleta-a4"
-            className="bg-white text-slate-900 border border-slate-200 shadow-md p-8 sm:p-10 rounded-2xl mx-auto max-w-[794px] print:shadow-none print:border-none print:p-8 print:w-full print:max-w-none print:rounded-none"
+            className="bg-white text-slate-900 border border-slate-200 shadow-md p-8 sm:p-10 rounded-2xl mx-auto max-w-[794px] print:shadow-none print:border-none print:p-6 print:w-full print:max-w-none print:rounded-none print:m-0"
           >
             {/* 1. Cabeçalho Oficial */}
             <div className="flex items-center justify-between pb-6 border-b-2 border-slate-900 gap-4">
@@ -183,6 +353,7 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
                     src="/images/touca_zeze_moreira.jpg"
                     alt="Team Zezé Moreira"
                     fill
+                    unoptimized
                     className="object-cover object-center scale-110"
                   />
                 </div>
@@ -376,6 +547,7 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
                 <strong>TERMO DE CIÊNCIA & RESPONSABILIDADE:</strong> Declaro para os devidos fins de adesão à <strong>Assessoria Esportiva Zezé Moreira</strong> que gozo de perfeitas condições físicas e de saúde para a prática regular de treinamentos esportivos de natação e maratona aquática (mar aberto). Comprometo-me a seguir as diretrizes técnicas e de segurança orientadas pela coordenação e staff técnico, bem como a manter pontuais as mensalidades devidas.
               </div>
 
+              {/* Local e Data Pré-preenchido com São Bernardo do Campo - SP */}
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-1.5 text-xs text-slate-700">
                 <span className="font-bold text-slate-800 shrink-0">Local e Data:</span>
                 <input

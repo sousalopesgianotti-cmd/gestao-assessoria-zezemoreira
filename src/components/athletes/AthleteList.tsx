@@ -88,9 +88,11 @@ export function AthleteList({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Top Header Card */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <>
+      {/* Conteúdo da Listagem (Oculto estritamente na Impressão para isolar a Ficha ou Relatório) */}
+      <div className="space-y-5 print:hidden">
+        {/* Top Header Card */}
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-emerald-100 text-emerald-800 rounded-xl">
@@ -350,6 +352,7 @@ export function AthleteList({
           </table>
         </div>
       </div>
+      </div>
 
       {/* Modais */}
       <AthleteModal
@@ -481,6 +484,6 @@ export function AthleteList({
         onClose={() => setIsReportModalOpen(false)}
         atletas={atletas}
       />
-    </div>
+    </>
   );
 }

@@ -48,8 +48,8 @@ export function AthleteReportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-5xl w-full border border-slate-100 overflow-hidden my-4 md:my-6 animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto print:p-0 print:m-0 print:bg-white print:static print:inset-auto print:overflow-visible">
+      <div className="bg-white rounded-3xl shadow-2xl max-w-5xl w-full border border-slate-100 overflow-hidden my-4 md:my-6 animate-in fade-in zoom-in-95 duration-200 print:shadow-none print:border-none print:rounded-none print:m-0 print:p-0 print:max-w-none">
         {/* Top Control Bar (Não sai na impressão) */}
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 print:hidden">
           <div className="flex items-center gap-2.5">
@@ -110,7 +110,7 @@ export function AthleteReportModal({
         </div>
 
         {/* DOCUMENTO OFICIAL PARA IMPRESSÃO / PDF */}
-        <div className="p-8 space-y-6 bg-white text-slate-900">
+        <div id="relatorio-atletas-impressao" className="p-8 space-y-6 bg-white text-slate-900 print:p-0">
           {/* Cabeçalho Oficial */}
           <div className="border-b-2 border-slate-900 pb-4 flex items-start justify-between">
             <div className="flex items-center gap-3">
