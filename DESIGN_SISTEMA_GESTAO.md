@@ -259,6 +259,31 @@
   * *Controle puramente local sem nuvem:* Descartado para garantir sincronização entre múltiplos dispositivos do gestor.
 * **Consequências Positivas:** Segurança reforçada dos dados da assessoria, visual de alto padrão esportivo alinhado à marca Zezé Moreira e arquitetura 100% pronta para a futura área dos atletas.
 
+---
+
+### 15. Ficha Oficial do Atleta — Dossiê Cadastral A4, Impressão e PDF (Decision D19)
+* **Data:** 29/11/2026
+* **Contexto:** Além do "Card" social (proporção 4:5 para Instagram/feed), a assessoria necessita de um documento formal impresso e digitalizável em PDF com a ficha cadastral completa do atleta, contendo dados pessoais, matrícula, plano, valor, dia de vencimento, contato de emergência, observações médicas e termo de ciência para arquivamento e envio aos atletas.
+* **Decisão:**
+  * **Separação de Entidades:**
+    * `[⭐ Card]`: Mantém a Credencial Oficial para redes sociais (4:5 com frase motivacional e foto).
+    * `[📋 Ficha]`: Novo botão na tabela de atletas que abre a Ficha Cadastral Oficial em formato A4 timbrado.
+  * **Componente `AthleteFichaModal`:**
+    * Cabeçalho institucional com logo oficial **Team Zezé Moreira**, número de matrícula único (`#ZM-xxx`), data de ingresso e status.
+    * Bloco 1: Dados Pessoais & Identificação (Nome, CPF, RG, Nascimento/Idade, WhatsApp, E-mail, Endereço).
+    * Bloco 2: Plano & Condições Financeiras (Modalidade, Plano, Valor R$, Vencimento, Forma de Pagamento e Chave Pix oficial).
+    * Bloco 3: Saúde Esportiva & Emergência (Contato de emergência, telefone, tipo sanguíneo, alergias e observações de saúde, com linhas pontilhadas elegantes para campos não preenchidos).
+    * Bloco 4: Termo de Responsabilidade e Assinaturas (Declaração de aptidão física para mar aberto, data e campos de assinatura para Atleta e Coordenação Técnica).
+  * **Motor de Impressão `@media print`:**
+    * Regras CSS dedicadas para folha A4 vertical (margens padronizadas de 12mm), ocultando elementos da tela e gerando PDF nativo 100% vetorial sem perda de qualidade.
+  * **Disparo via WhatsApp:**
+    * Botão para gerar espelho de confirmação cadastral formatado diretamente para o WhatsApp do atleta.
+* **Alternativas Consideradas:**
+  * *Geração via biblioteca rasterizada (html2canvas/jsPDF):* Descartada por gerar imagens pesadas com texto borrado no zoom e incompatibilidade com fontes corporativas.
+  * *Substituir o Card existente:* Descartada, pois a credencial social possui propósito de engajamento e marketing, enquanto a ficha possui caráter contratual e formal.
+* **Consequências Positivas:** Documentação profissional completa da assessoria, agilidade para imprimir e arquivar fichas físicas assinadas e facilidade de envio em PDF para os atletas.
+
+
 
 
 

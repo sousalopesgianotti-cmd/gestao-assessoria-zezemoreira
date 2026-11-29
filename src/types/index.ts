@@ -35,6 +35,14 @@ export interface Atleta {
   forma_pagamento_preferencial: 'Pix' | 'Cartão' | 'Transferência' | 'Dinheiro';
   status: StatusAtleta;
   observacoes?: string;
+  rg?: string;
+  data_nascimento?: string;
+  cidade?: string;
+  endereco?: string;
+  contato_emergencia_nome?: string;
+  contato_emergencia_telefone?: string;
+  tipo_sanguineo?: string;
+  observacoes_medicas?: string;
   created_at?: string;
 }
 

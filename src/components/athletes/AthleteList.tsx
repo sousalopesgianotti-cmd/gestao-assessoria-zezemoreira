@@ -18,9 +18,10 @@ import { formatCurrency, formatPhone, formatCPF } from '@/lib/utils';
 import { AthleteModal } from './AthleteModal';
 import { AthleteImportModal } from './AthleteImportModal';
 import { AthleteCardModal } from './AthleteCardModal';
+import { AthleteFichaModal } from './AthleteFichaModal';
 import { AthleteDeleteModal } from './AthleteDeleteModal';
 import { AthleteReportModal } from './AthleteReportModal';
-import { Award, Power, Printer } from 'lucide-react';
+import { Award, Power, Printer, FileText } from 'lucide-react';
 import { DataService } from '@/lib/storage';
 
 interface AthleteListProps {
@@ -48,6 +49,7 @@ export function AthleteList({
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [selectedAthlete, setSelectedAthlete] = useState<Atleta | null>(null);
   const [selectedAthleteForCard, setSelectedAthleteForCard] = useState<Atleta | null>(null);
+  const [selectedAthleteForFicha, setSelectedAthleteForFicha] = useState<Atleta | null>(null);
   const [athleteToDelete, setAthleteToDelete] = useState<Atleta | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
@@ -291,9 +293,17 @@ export function AthleteList({
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
+                            onClick={() => setSelectedAthleteForFicha(atleta)}
+                            title="Visualizar Ficha Cadastral Oficial e Imprimir PDF"
+                            className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                            Ficha
+                          </button>
+                          <button
                             onClick={() => setSelectedAthleteForCard(atleta)}
-                            title="Ver Credencial / Ficha do Atleta"
-                            className="px-2 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors"
+                            title="Ver Credencial Oficial / Social Card (Instagram 4:5)"
+                            className="px-2 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
                           >
                             <Award className="w-3.5 h-3.5 text-cyan-600" />
                             Card
@@ -301,14 +311,14 @@ export function AthleteList({
                           <button
                             onClick={() => handleEdit(atleta)}
                             title="Editar Atleta"
-                            className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
+                            className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer"
                           >
                             <Edit3 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleDelete(atleta)}
                             title="Excluir Definitivamente"
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -344,6 +354,13 @@ export function AthleteList({
         isOpen={Boolean(selectedAthleteForCard)}
         onClose={() => setSelectedAthleteForCard(null)}
         atleta={selectedAthleteForCard}
+      />
+
+      <AthleteFichaModal
+        isOpen={Boolean(selectedAthleteForFicha)}
+        onClose={() => setSelectedAthleteForFicha(null)}
+        atleta={selectedAthleteForFicha}
+        pixConfig={DataService.getPixConfig()}
       />
 
       <AthleteDeleteModal
