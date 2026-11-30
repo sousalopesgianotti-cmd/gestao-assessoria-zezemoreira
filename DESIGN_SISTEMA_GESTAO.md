@@ -400,6 +400,26 @@
     * `DataService.getResumoMes()` e `FechamentoMensalView.tsx` garantem a apuração em tempo real do Resultado Líquido com dedução estrita de todas as despesas lançadas.
 * **Consequências Positivas:** Visibilidade imediata de qualquer despesa cadastrada, auditoria com comprovantes anexados, painel executivo com métrica explícita de despesas e cálculo transparente do lucro líquido da assessoria.
 
+---
+
+### 22. Eliminação Definitiva da Re-injeção de Despesas e Modal Seguro de Confirmação de Exclusão (Decision D26)
+* **Data:** 30/11/2026
+* **Contexto:**
+  * Ao excluir uma despesa na aba de despesas, o item era removido, mas ao recarregar a tela ou navegar entre abas, a despesa reaparecia sozinha. A causa raiz era um laço forçado em `storage.ts:getDespesas()` que comparava o storage com `INITIAL_DESPESAS` e reinseria qualquer despesa inicial caso não estivesse presente na lista.
+  * O processo de exclusão utilizava o `window.confirm()` nativo do navegador, considerado inseguro, sem contexto dos dados do gasto e vulnerável a toques acidentais em dispositivos móveis ou desktop.
+* **Decisão:**
+  * **Eliminação da Re-injeção Fantasma de Dados (`storage.ts`):**
+    * Removido completamente o loop `INITIAL_DESPESAS.forEach` de `getDespesas()`. O mock inicial agora serve unicamente como fallback na primeira abertura do sistema caso o storage esteja virgem (`null`).
+    * O método `deleteDespesa(id)` lê a lista de despesas, filtra estritamente por `id` e salva diretamente o array filtrado, sincronizando a exclusão física com o Supabase quando ativo.
+  * **Modal Seguro de Confirmação (`ConfirmExclusaoDespesaModal.tsx`):**
+    * Desenvolvido componente dedicado com backdrop escuro e desfoque (`backdrop-blur-sm`).
+    * Alerta de perigo em tom Rose/Vermelho com ícone `AlertTriangle`.
+    * Card com o detalhamento completo do gasto: Descrição em destaque, Categoria, Data, Valor chamativo em destaque (`text-rose-700 font-black`) e indicador de comprovante anexado.
+    * Aviso explícito de ação irreversível com recálculo automático do Resultado Líquido.
+    * Botão neutro de proteção `[Cancelar]` e botão de perigo `[Sim, Excluir Definitivamente]`.
+* **Consequências Positivas:** 100% de garantia de exclusão definitiva sem ressurreição de despesas apagadas, prevenção total contra exclusões acidentais e interface financeira profissional.
+
+
 
 
 

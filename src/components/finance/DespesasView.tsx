@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
 import { TrendingDown, Plus, Trash2, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { ConfirmExclusaoDespesaModal } from './ConfirmExclusaoDespesaModal';
 
 interface DespesasViewProps {
   despesas: Despesa[];
@@ -41,6 +42,7 @@ export function DespesasView({
   const [comprovanteNome, setComprovanteNome] = useState('');
   const [comprovanteUrl, setComprovanteUrl] = useState('');
   const [despesaParaComprovante, setDespesaParaComprovante] = useState<Despesa | null>(null);
+  const [despesaParaExcluir, setDespesaParaExcluir] = useState<Despesa | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -231,11 +233,7 @@ export function DespesasView({
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <button
-                        onClick={() => {
-                          if (confirm(`Excluir o gasto "${d.descricao}"?`)) {
-                            onDeleteDespesa(d.id);
-                          }
-                        }}
+                        onClick={() => setDespesaParaExcluir(d)}
                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                         title="Excluir Gasto"
                       >
@@ -480,6 +478,18 @@ export function DespesasView({
           </div>
         </div>
       )}
+
+      {/* Modal Seguro de Confirmação de Exclusão */}
+      <ConfirmExclusaoDespesaModal
+        isOpen={Boolean(despesaParaExcluir)}
+        despesa={despesaParaExcluir}
+        onClose={() => setDespesaParaExcluir(null)}
+        onConfirm={() => {
+          if (despesaParaExcluir) {
+            onDeleteDespesa(despesaParaExcluir.id);
+          }
+        }}
+      />
     </div>
   );
 }

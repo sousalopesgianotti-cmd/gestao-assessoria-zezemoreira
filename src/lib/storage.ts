@@ -615,17 +615,6 @@ export const DataService = {
   // --- DESPESAS ---
   getDespesas(mes?: number, ano?: number): Despesa[] {
     const list = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
-    let alterado = false;
-    INITIAL_DESPESAS.forEach(init => {
-      const existe = list.some(d => d.id === init.id || (d.descricao === init.descricao && d.data_despesa === init.data_despesa));
-      if (!existe) {
-        list.push(init);
-        alterado = true;
-      }
-    });
-    if (alterado) {
-      setStorageItem(STORAGE_KEYS.DESPESAS, list);
-    }
     if (mes !== undefined && ano !== undefined) {
       const mesStr = String(mes).padStart(2, '0');
       const prefix = `${ano}-${mesStr}`;
@@ -665,8 +654,9 @@ export const DataService = {
   },
 
   deleteDespesa(id: string): void {
-    const despesas = this.getDespesas().filter(d => d.id !== id);
-    setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
+    const todasDespesas = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+    const despesasFiltradas = todasDespesas.filter(d => d.id !== id);
+    setStorageItem(STORAGE_KEYS.DESPESAS, despesasFiltradas);
 
     // Persistência em Nuvem (Supabase)
     if (isSupabaseConfigured && supabase) {
