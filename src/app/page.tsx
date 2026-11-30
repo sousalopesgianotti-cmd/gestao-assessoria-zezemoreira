@@ -18,7 +18,7 @@ import { AlterarCredenciaisModal } from '@/components/auth/AlterarCredenciaisMod
 import { useAuth } from '@/context/AuthContext';
 import { DataService, DEFAULT_PIX_CONFIG } from '@/lib/storage';
 import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura, TreinoEvento } from '@/types';
-import { buildWhatsAppMessage, calcularItensVarreduraRegua } from '@/lib/utils';
+import { buildWhatsAppMessage, calcularItensVarreduraRegua, compareNamesAlphabetically } from '@/lib/utils';
 
 export default function Home() {
   const { isAuthenticated, isLoading, usuario, logout } = useAuth();
@@ -67,12 +67,12 @@ export default function Home() {
   // Modal de Credencial pós-cadastro (Validação do Administrador)
   const [atletaParaCardPosCadastro, setAtletaParaCardPosCadastro] = useState<Atleta | null>(null);
 
-  // Recarrega todos os dados do DataService
+  // Recarrega todos os dados do DataService com ordenação alfabética estrita
   const loadData = () => {
     const pl = DataService.getPlanos();
-    const atl = DataService.getAtletas();
+    const atl = DataService.getAtletas().sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
     const tr = DataService.getTreinos();
-    const mens = DataService.getMensalidades(mesSelecionado, anoSelecionado);
+    const mens = DataService.getMensalidades(mesSelecionado, anoSelecionado).sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
     const desp = DataService.getDespesas(mesSelecionado, anoSelecionado);
     const disp = DataService.getDisparos();
     const wa = DataService.getWhatsAppStatus();

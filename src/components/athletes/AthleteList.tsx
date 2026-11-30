@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Atleta, Plano } from '@/types';
 import { 
   Users, 
@@ -14,7 +14,7 @@ import {
   ExternalLink,
   DollarSign
 } from 'lucide-react';
-import { formatCurrency, formatPhone, formatCPF, formatDateTime } from '@/lib/utils';
+import { formatCurrency, formatPhone, formatCPF, formatDateTime, compareNamesAlphabetically } from '@/lib/utils';
 import { AthleteModal } from './AthleteModal';
 import { AthleteImportModal } from './AthleteImportModal';
 import { AthleteCardModal } from './AthleteCardModal';
@@ -55,22 +55,24 @@ export function AthleteList({
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   // Filtragem e Ordenação Alfabética Estrita (A-Z)
-  const filteredAtletas = atletas
-    .filter((atleta) => {
-      const matriculaStr = `#ZM-${String(atleta.matricula || 1).padStart(3, '0')}`;
-      const matchesSearch = 
-        atleta.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        atleta.whatsapp.includes(searchTerm) ||
-        matriculaStr.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (atleta.cpf && atleta.cpf.includes(searchTerm)) ||
-        (atleta.email && atleta.email.toLowerCase().includes(searchTerm.toLowerCase()));
+  const filteredAtletas = useMemo(() => {
+    return atletas
+      .filter((atleta) => {
+        const matriculaStr = `#ZM-${String(atleta.matricula || 1).padStart(3, '0')}`;
+        const matchesSearch = 
+          atleta.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          atleta.whatsapp.includes(searchTerm) ||
+          matriculaStr.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          (atleta.cpf && atleta.cpf.includes(searchTerm)) ||
+          (atleta.email && atleta.email.toLowerCase().includes(searchTerm.toLowerCase()));
 
-      const matchesStatus = statusFilter === 'todos' || atleta.status === statusFilter;
-      const matchesDia = diaFilter === 'todos' || String(atleta.dia_vencimento) === diaFilter;
+        const matchesStatus = statusFilter === 'todos' || atleta.status === statusFilter;
+        const matchesDia = diaFilter === 'todos' || String(atleta.dia_vencimento) === diaFilter;
 
-      return matchesSearch && matchesStatus && matchesDia;
-    })
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+        return matchesSearch && matchesStatus && matchesDia;
+      })
+      .sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
+  }, [atletas, searchTerm, statusFilter, diaFilter]);
 
   const totalAtivos = atletas.filter(a => a.status === 'ativo').length;
   const totalInativos = atletas.filter(a => a.status !== 'ativo').length;

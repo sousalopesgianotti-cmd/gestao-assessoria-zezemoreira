@@ -1,6 +1,7 @@
 import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento } from '@/types';
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS, INITIAL_TREINOS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { compareNamesAlphabetically } from './utils';
 
 export const DEFAULT_PIX_CONFIG: PixConfig = {
   tipo: 'Celular',
@@ -91,9 +92,12 @@ export const DataService = {
 
       let alterou = false;
       if (resAtletas.data && resAtletas.data.length > 0) {
-        setStorageItem(STORAGE_KEYS.ATLETAS, resAtletas.data);
+        const sortedAtletas = [...resAtletas.data].sort((a: any, b: any) => 
+          compareNamesAlphabetically(a.nome, b.nome)
+        );
+        setStorageItem(STORAGE_KEYS.ATLETAS, sortedAtletas);
         const maxMat = resAtletas.data.reduce((max: number, a: any) => Math.max(max, a.matricula || 0), 0);
-        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, maxMat);
+        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, Math.max(maxMat, 37));
         alterou = true;
       }
       if (resPlanos.data && resPlanos.data.length > 0) {
@@ -101,7 +105,10 @@ export const DataService = {
         alterou = true;
       }
       if (resMensalidades.data && resMensalidades.data.length > 0) {
-        setStorageItem(STORAGE_KEYS.MENSALIDADES, resMensalidades.data);
+        const sortedMens = [...resMensalidades.data].sort((a: any, b: any) => 
+          compareNamesAlphabetically(a.atleta_nome, b.atleta_nome)
+        );
+        setStorageItem(STORAGE_KEYS.MENSALIDADES, sortedMens);
         alterou = true;
       }
       if (resDespesas.data && resDespesas.data.length > 0) {
@@ -184,12 +191,14 @@ export const DataService = {
     }
 
     const currentMax = list.reduce((max, a) => Math.max(max, a.matricula || 0), 0);
-    const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
+    const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37);
     if (currentMax > highestRegistered) {
       setStorageItem(STORAGE_KEYS.MAX_MATRICULA, currentMax);
     }
 
-    return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
+    const sorted = list.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
+    setStorageItem(STORAGE_KEYS.ATLETAS, sorted);
+    return sorted;
   },
 
   saveAtleta(atleta: Omit<Atleta, 'id'> & { id?: string }): Atleta {
@@ -212,9 +221,9 @@ export const DataService = {
       }
     } else {
       // Novo Atleta: busca o maior número de matrícula e incrementa (nunca reutiliza)
-      const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
+      const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37);
       const currentMaxInList = atletas.reduce((max, a) => Math.max(max, a.matricula || 0), 0);
-      const nextMatricula = Math.max(highestRegistered, currentMaxInList, 34) + 1;
+      const nextMatricula = Math.max(highestRegistered, currentMaxInList, 37) + 1;
 
       setStorageItem(STORAGE_KEYS.MAX_MATRICULA, nextMatricula);
 
@@ -227,6 +236,7 @@ export const DataService = {
       atletas.push(updated);
     }
 
+    atletas.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
     setStorageItem(STORAGE_KEYS.ATLETAS, atletas);
 
     // Persistência em Nuvem (Supabase)
@@ -310,7 +320,7 @@ export const DataService = {
     const atleta = atletas.find(a => a.id === id);
     if (atleta) {
       // Garante que o contador nunca regrida para que a matrícula fique aposentada
-      const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
+      const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37);
       if (atleta.matricula && atleta.matricula >= highestRegistered) {
         setStorageItem(STORAGE_KEYS.MAX_MATRICULA, atleta.matricula);
       }
@@ -360,9 +370,9 @@ export const DataService = {
     const planos = this.getPlanos();
     const planoPadrao = planos[0] || INITIAL_PLANOS[0];
 
-    const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 34);
+    const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37);
     const currentMaxInList = atuais.reduce((max, a) => Math.max(max, a.matricula || 0), 0);
-    const startMatricula = Math.max(highestRegistered, currentMaxInList, 34);
+    const startMatricula = Math.max(highestRegistered, currentMaxInList, 37);
 
     const adicionados: Atleta[] = novosAtletas.map((item, idx) => ({
       id: `atl-import-${Date.now()}-${idx}`,
@@ -382,7 +392,8 @@ export const DataService = {
       created_at: new Date().toISOString(),
     }));
 
-    setStorageItem(STORAGE_KEYS.ATLETAS, [...adicionados, ...atuais]);
+    const todos = [...adicionados, ...atuais].sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
+    setStorageItem(STORAGE_KEYS.ATLETAS, todos);
     this.sincronizarMensalidadesDoCiclo(12, 2026);
     return adicionados.length;
   },
@@ -464,13 +475,13 @@ export const DataService = {
       }
     });
 
-    if (alterado) {
-      setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades);
-    }
+    // Sempre mantém e salva a base de mensalidades rigorosamente ordenada por nome
+    todasMensalidades.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
+    setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades);
 
     return todasMensalidades
       .filter(m => m.mes_referencia === mes && m.ano_referencia === ano)
-      .sort((a, b) => (a.atleta_nome || '').localeCompare(b.atleta_nome || '', 'pt-BR', { sensitivity: 'base' }));
+      .sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
   },
 
   sanitizarComprovantesVazados(): void {
@@ -502,7 +513,9 @@ export const DataService = {
     // Sempre assegura que o ciclo oficial aberto esteja sincronizado
     this.sincronizarMensalidadesDoCiclo(12, 2026);
     const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
-    return todas.sort((a, b) => (a.atleta_nome || '').localeCompare(b.atleta_nome || '', 'pt-BR', { sensitivity: 'base' }));
+    const sorted = todas.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
+    setStorageItem(STORAGE_KEYS.MENSALIDADES, sorted);
+    return sorted;
   },
 
   gerarMensalidadesDoMes(mes: number, ano: number): Mensalidade[] {

@@ -364,9 +364,12 @@
     * Indicador visual dinâmico com identificação clara: *"Exclusivo para [Nome do Atleta]"*.
   * **Ação Direta de Remoção / Desanexo:**
     * Inclusão do botão `[🗑️ Remover]` e `[Trocar]` junto ao comprovante anexado, permitindo limpar o arquivo antes da confirmação da baixa com 1 clique e retornando à caixa de upload vazia.
-  * **Ordenação Alfabética Estrita (A-Z):**
-    * `DataService.getAtletas()` e `DataService.getMensalidades()` ordenam os registros por nome com `localeCompare('pt-BR', { sensitivity: 'base' })`.
-    * `AthleteList.tsx` e `MensalidadesView.tsx` aplicam ordenação alfabética (A-Z) sobre as listas filtradas e completas, garantindo exibição de Alice de Carvalho Cury até Stephany Dias Tavares.
+  * **Ordenação Alfabética Estrita (A-Z) em Todas as Camadas:**
+    * Criação da função utilitária `compareNamesAlphabetically(a, b)` com `trim()` e `localeCompare('pt-BR', { sensitivity: 'base' })`.
+    * Inclusão oficial da atleta **Laura da Silva Caetano** (`#ZM-037`) na base e atualização da matrícula máxima para 37.
+    * `DataService.sincronizarComSupabase()` ordena os atletas e mensalidades vindos do Supabase antes de gravar em `localStorage`.
+    * `DataService.getAtletas()`, `saveAtleta()`, `importarAtletasEmLote()` e `sincronizarMensalidadesDoCiclo()` persistem e retornam sempre os dados ordenados.
+    * `AthleteList.tsx` e `MensalidadesView.tsx` utilizam `useMemo` com `compareNamesAlphabetically` em todas as tabelas e filtros, garantindo que mesmo após adição de novos atletas (como Leandro, Guilherme e Laura) a ordenação de A a Z permaneça inalterada e perfeitamente intercalada.
   * **Sanitização de Dados:**
     * Implementação de `DataService.sanitizarComprovantesVazados()` para desvincular quaisquer comprovantes atribuídos erroneamente entre atletas no armazenamento.
 * **Consequências Positivas:** Garantia de 100% de isolamento entre atletas, zero vazamento de arquivos de comprovantes, capacidade de desanexar comprovantes e consistência alfabética perfeita em todas as telas financeiras e cadastrais.

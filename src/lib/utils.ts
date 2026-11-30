@@ -32,6 +32,16 @@ export function formatCPF(cpf: string): string {
   return clean.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 }
 
+/**
+ * Ordenação alfabética rigorosa (A-Z) para nomes em português brasileiro,
+ * ignorando espaços extras e diferenças de acentuação/maiúsculas.
+ */
+export function compareNamesAlphabetically(nameA?: string, nameB?: string): number {
+  const a = (nameA || '').trim();
+  const b = (nameB || '').trim();
+  return a.localeCompare(b, 'pt-BR', { sensitivity: 'base' });
+}
+
 export function formatPhone(phone: string): string {
   const clean = phone.replace(/\D/g, '');
   if (clean.length === 11) {

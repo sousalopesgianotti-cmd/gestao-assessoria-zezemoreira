@@ -567,6 +567,21 @@ export const INITIAL_ATLETAS: Atleta[] = [
     valor_mensalidade: 50.00,
     forma_pagamento_preferencial: 'Pix',
     status: 'ativo',
+  },
+  {
+    id: 'atl-37',
+    matricula: 37,
+    nome: 'Laura da Silva Caetano',
+    cpf: '45509562838',
+    email: 'csilvaas@hotmail.com',
+    whatsapp: '11940536146',
+    data_ingresso: '2026-11-28',
+    dia_vencimento: 5,
+    plano_id: 'plano-100',
+    plano_nome: 'Assessoria Esportiva (Plano R$ 100)',
+    valor_mensalidade: 100.00,
+    forma_pagamento_preferencial: 'Pix',
+    status: 'ativo',
   }
 ];
 
