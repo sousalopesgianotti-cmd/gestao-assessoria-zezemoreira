@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { Atleta } from '@/types';
 import { X, Printer, FileText, Filter, CheckCircle2, AlertTriangle, Users } from 'lucide-react';
-import { formatCurrency, formatDate, formatPhone, formatCPF } from '@/lib/utils';
+import { formatCurrency, formatDate, formatPhone, formatCPF, compareNamesAlphabetically } from '@/lib/utils';
 import { DataService } from '@/lib/storage';
 
 interface AthleteReportModalProps {
@@ -23,16 +23,18 @@ export function AthleteReportModal({
 
   if (!isOpen) return null;
 
-  // Filtragem dos atletas com base no filtro selecionado
-  const filteredList = atletas.filter((atleta) => {
-    if (filter === 'ativos') return atleta.status === 'ativo';
-    if (filter === 'inativos') return atleta.status !== 'ativo';
-    if (filter === 'atrasados') {
-      const fin = DataService.getHistoricoFinanceiroAtleta(atleta.id);
-      return fin.totalAtrasado > 0;
-    }
-    return true;
-  });
+  // Filtragem e ordenação alfabética dos atletas com base no filtro selecionado
+  const filteredList = atletas
+    .filter((atleta) => {
+      if (filter === 'ativos') return atleta.status === 'ativo';
+      if (filter === 'inativos') return atleta.status !== 'ativo';
+      if (filter === 'atrasados') {
+        const fin = DataService.getHistoricoFinanceiroAtleta(atleta.id);
+        return fin.totalAtrasado > 0;
+      }
+      return true;
+    })
+    .sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
 
   const handlePrint = () => {
     window.print();

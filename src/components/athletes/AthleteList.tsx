@@ -54,6 +54,18 @@ export function AthleteList({
   const [athleteToDelete, setAthleteToDelete] = useState<Atleta | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
+  // Mapa de débitos atrasados O(1) para performance instantânea
+  const atrasadosPorAtleta = useMemo(() => {
+    const mensalidades = DataService.getMensalidades();
+    const map = new Map<string, number>();
+    mensalidades.forEach(m => {
+      if (m.status === 'atrasado') {
+        map.set(m.atleta_id, (map.get(m.atleta_id) || 0) + m.valor);
+      }
+    });
+    return map;
+  }, []);
+
   // Filtragem e Ordenação Alfabética Estrita (A-Z)
   const filteredAtletas = useMemo(() => {
     return atletas
@@ -268,32 +280,27 @@ export function AthleteList({
 
                       {/* Status & Histórico de Débito */}
                       <td className="py-3.5 px-4">
-                        {(() => {
-                          const fin = DataService.getHistoricoFinanceiroAtleta(atleta.id);
-                          return (
-                            <div className="flex flex-col gap-1 items-start">
-                              <button
-                                onClick={() => onToggleStatusAtleta && onToggleStatusAtleta(atleta.id)}
-                                title={atleta.status === 'ativo' ? 'Clique para Desativar este Atleta' : 'Clique para Reativar este Atleta'}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all hover:scale-105 cursor-pointer ${
-                                  atleta.status === 'ativo'
-                                    ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                                    : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
-                                }`}
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full ${atleta.status === 'ativo' ? 'bg-emerald-600' : 'bg-slate-500'}`} />
-                                {atleta.status === 'ativo' ? 'Ativo' : 'Desativado'}
-                              </button>
+                        <div className="flex flex-col gap-1 items-start">
+                          <button
+                            onClick={() => onToggleStatusAtleta && onToggleStatusAtleta(atleta.id)}
+                            title={atleta.status === 'ativo' ? 'Clique para Desativar este Atleta' : 'Clique para Reativar este Atleta'}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all hover:scale-105 cursor-pointer ${
+                              atleta.status === 'ativo'
+                                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${atleta.status === 'ativo' ? 'bg-emerald-600' : 'bg-slate-500'}`} />
+                            {atleta.status === 'ativo' ? 'Ativo' : 'Desativado'}
+                          </button>
 
-                              {/* Exibição do Saldo Devedor se houver */}
-                              {fin.totalAtrasado > 0 && (
-                                <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
-                                  Atraso: {formatCurrency(fin.totalAtrasado)}
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })()}
+                          {/* Exibição do Saldo Devedor se houver */}
+                          {(atrasadosPorAtleta.get(atleta.id) || 0) > 0 && (
+                            <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                              Atraso: {formatCurrency(atrasadosPorAtleta.get(atleta.id) || 0)}
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Ações */}

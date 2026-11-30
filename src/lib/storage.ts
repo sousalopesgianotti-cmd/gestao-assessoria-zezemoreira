@@ -49,7 +49,12 @@ function getStorageItem<T>(key: string, defaultValue: T): T {
 function setStorageItem<T>(key: string, value: T): void {
   if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    const serialized = JSON.stringify(value);
+    const existing = localStorage.getItem(key);
+    if (existing === serialized) {
+      return; // Previne qualquer loop recursivo se o dado for idêntico
+    }
+    localStorage.setItem(key, serialized);
     window.dispatchEvent(new Event('zeze_storage_updated'));
   } catch (error) {
     console.error(`Erro ao salvar localStorage ${key}:`, error);
@@ -70,7 +75,12 @@ function getSessionStorageItem<T>(key: string, defaultValue: T): T {
 function setSessionStorageItem<T>(key: string, value: T): void {
   if (typeof window === 'undefined') return;
   try {
-    sessionStorage.setItem(key, JSON.stringify(value));
+    const serialized = JSON.stringify(value);
+    const existing = sessionStorage.getItem(key);
+    if (existing === serialized) {
+      return;
+    }
+    sessionStorage.setItem(key, serialized);
     window.dispatchEvent(new Event('zeze_storage_updated'));
   } catch (error) {
     console.error(`Erro ao salvar sessionStorage ${key}:`, error);
@@ -187,6 +197,7 @@ export const DataService = {
     });
 
     if (alterado) {
+      list.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
       setStorageItem(STORAGE_KEYS.ATLETAS, list);
     }
 
@@ -196,9 +207,7 @@ export const DataService = {
       setStorageItem(STORAGE_KEYS.MAX_MATRICULA, currentMax);
     }
 
-    const sorted = list.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
-    setStorageItem(STORAGE_KEYS.ATLETAS, sorted);
-    return sorted;
+    return list.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
   },
 
   saveAtleta(atleta: Omit<Atleta, 'id'> & { id?: string }): Atleta {
@@ -477,7 +486,9 @@ export const DataService = {
 
     // Sempre mantém e salva a base de mensalidades rigorosamente ordenada por nome
     todasMensalidades.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
-    setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades);
+    if (alterado) {
+      setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades);
+    }
 
     return todasMensalidades
       .filter(m => m.mes_referencia === mes && m.ano_referencia === ano)
@@ -513,9 +524,7 @@ export const DataService = {
     // Sempre assegura que o ciclo oficial aberto esteja sincronizado
     this.sincronizarMensalidadesDoCiclo(12, 2026);
     const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
-    const sorted = todas.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
-    setStorageItem(STORAGE_KEYS.MENSALIDADES, sorted);
-    return sorted;
+    return todas.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
   },
 
   gerarMensalidadesDoMes(mes: number, ano: number): Mensalidade[] {
