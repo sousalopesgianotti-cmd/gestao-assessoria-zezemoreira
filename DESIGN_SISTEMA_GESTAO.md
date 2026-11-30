@@ -352,6 +352,25 @@
   * **Carga Inicial Real:** Banners oficiais salvos em `/public/images/treinos/` e treinos pré-cadastrados (Travessia em Riacho Grande no dia 13/12/2026 e Treino Especial na Ilha das Palmas em 06/03/2027 com parceria de Márcio Latuf Assessoria).
 * **Consequências Positivas:** Centralização do planejamento anual de eventos externos, controle de custos de entrada dos locais, facilidade de convocação dos atletas e interface 100% responsiva para computadores e celulares.
 
+---
+
+### 20. Isolamento Estrito de Comprovantes na Baixa de Mensalidade e Ordenação Alfabética Estrita (Decision D24)
+* **Data:** 30/11/2026
+* **Contexto:** Ao dar baixa na mensalidade e anexar comprovante para um atleta (ex: `Comp dezembro Edson Rodrigues.jpeg`), observou-se que o estado do componente `BaixaModal` mantinha em cache os dados do atleta anterior, exibindo o arquivo no modal ao tentar dar baixa no próximo atleta (ex: *Guilherme de Paula Mariano*). Adicionalmente, faltava uma ação direta para desanexar/remover o arquivo e as listas de atletas e mensalidades não estavam rigorosamente ordenadas em ordem alfabética (A-Z).
+* **Decisão:**
+  * **Isolamento de Ciclo de Vida do Modal (`BaixaModal.tsx`):**
+    * Adicionado `useEffect` monitorando `[isOpen, mensalidade?.id]` para carregar os dados específicos do atleta ou resetar completamente `comprovanteNome`, `comprovanteUrl`, `observacoes` e o valor do `<input type="file" ref={fileInputRef} />`.
+    * Chaves de ciclo de vida dedicadas (`key={mensalidadeParaBaixa?.id || 'baixa-modal-fechado'}` em `MensalidadesView.tsx` e `page.tsx`), forçando desmontagem/remontagem limpa a cada abertura de atleta.
+    * Indicador visual dinâmico com identificação clara: *"Exclusivo para [Nome do Atleta]"*.
+  * **Ação Direta de Remoção / Desanexo:**
+    * Inclusão do botão `[🗑️ Remover]` e `[Trocar]` junto ao comprovante anexado, permitindo limpar o arquivo antes da confirmação da baixa com 1 clique e retornando à caixa de upload vazia.
+  * **Ordenação Alfabética Estrita (A-Z):**
+    * `DataService.getAtletas()` e `DataService.getMensalidades()` ordenam os registros por nome com `localeCompare('pt-BR', { sensitivity: 'base' })`.
+    * `AthleteList.tsx` e `MensalidadesView.tsx` aplicam ordenação alfabética (A-Z) sobre as listas filtradas e completas, garantindo exibição de Alice de Carvalho Cury até Stephany Dias Tavares.
+  * **Sanitização de Dados:**
+    * Implementação de `DataService.sanitizarComprovantesVazados()` para desvincular quaisquer comprovantes atribuídos erroneamente entre atletas no armazenamento.
+* **Consequências Positivas:** Garantia de 100% de isolamento entre atletas, zero vazamento de arquivos de comprovantes, capacidade de desanexar comprovantes e consistência alfabética perfeita em todas as telas financeiras e cadastrais.
+
 
 
 

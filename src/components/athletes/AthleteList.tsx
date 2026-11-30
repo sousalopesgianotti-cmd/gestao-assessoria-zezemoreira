@@ -54,21 +54,23 @@ export function AthleteList({
   const [athleteToDelete, setAthleteToDelete] = useState<Atleta | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
-  // Filtragem
-  const filteredAtletas = atletas.filter((atleta) => {
-    const matriculaStr = `#ZM-${String(atleta.matricula || 1).padStart(3, '0')}`;
-    const matchesSearch = 
-      atleta.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      atleta.whatsapp.includes(searchTerm) ||
-      matriculaStr.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (atleta.cpf && atleta.cpf.includes(searchTerm)) ||
-      (atleta.email && atleta.email.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Filtragem e Ordenação Alfabética Estrita (A-Z)
+  const filteredAtletas = atletas
+    .filter((atleta) => {
+      const matriculaStr = `#ZM-${String(atleta.matricula || 1).padStart(3, '0')}`;
+      const matchesSearch = 
+        atleta.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        atleta.whatsapp.includes(searchTerm) ||
+        matriculaStr.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (atleta.cpf && atleta.cpf.includes(searchTerm)) ||
+        (atleta.email && atleta.email.toLowerCase().includes(searchTerm.toLowerCase()));
 
-    const matchesStatus = statusFilter === 'todos' || atleta.status === statusFilter;
-    const matchesDia = diaFilter === 'todos' || String(atleta.dia_vencimento) === diaFilter;
+      const matchesStatus = statusFilter === 'todos' || atleta.status === statusFilter;
+      const matchesDia = diaFilter === 'todos' || String(atleta.dia_vencimento) === diaFilter;
 
-    return matchesSearch && matchesStatus && matchesDia;
-  });
+      return matchesSearch && matchesStatus && matchesDia;
+    })
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
 
   const totalAtivos = atletas.filter(a => a.status === 'ativo').length;
   const totalInativos = atletas.filter(a => a.status !== 'ativo').length;

@@ -63,13 +63,16 @@ export function MensalidadesView({
   const totalPendente = mensalidades.filter(m => m.status === 'pendente').reduce((acc, m) => acc + m.valor, 0);
   const totalAtrasado = mensalidades.filter(m => m.status === 'atrasado').reduce((acc, m) => acc + m.valor, 0);
 
-  const filteredMensalidades = mensalidades.filter((m) => {
-    const matchesSearch = 
-      (m.atleta_nome && m.atleta_nome.toLowerCase().includes(searchTerm.toLowerCase())) ||
-      (m.atleta_whatsapp && m.atleta_whatsapp.includes(searchTerm));
-    const matchesStatus = statusFilter === 'todos' || m.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  // Filtragem e Ordenação Alfabética Estrita (A-Z)
+  const filteredMensalidades = mensalidades
+    .filter((m) => {
+      const matchesSearch = 
+        (m.atleta_nome && m.atleta_nome.toLowerCase().includes(searchTerm.toLowerCase())) ||
+        (m.atleta_whatsapp && m.atleta_whatsapp.includes(searchTerm));
+      const matchesStatus = statusFilter === 'todos' || m.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    })
+    .sort((a, b) => (a.atleta_nome || '').localeCompare(b.atleta_nome || '', 'pt-BR', { sensitivity: 'base' }));
 
   const handlePrevMes = () => {
     if (mesSelecionado === 1) {
@@ -368,6 +371,7 @@ export function MensalidadesView({
 
       {/* Modais */}
       <BaixaModal
+        key={mensalidadeParaBaixa?.id || 'baixa-modal-fechado'}
         isOpen={Boolean(mensalidadeParaBaixa)}
         onClose={() => setMensalidadeParaBaixa(null)}
         mensalidade={mensalidadeParaBaixa}

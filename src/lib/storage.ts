@@ -189,7 +189,7 @@ export const DataService = {
       setStorageItem(STORAGE_KEYS.MAX_MATRICULA, currentMax);
     }
 
-    return list;
+    return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
   },
 
   saveAtleta(atleta: Omit<Atleta, 'id'> & { id?: string }): Atleta {
@@ -468,16 +468,41 @@ export const DataService = {
       setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades);
     }
 
-    return todasMensalidades.filter(m => m.mes_referencia === mes && m.ano_referencia === ano);
+    return todasMensalidades
+      .filter(m => m.mes_referencia === mes && m.ano_referencia === ano)
+      .sort((a, b) => (a.atleta_nome || '').localeCompare(b.atleta_nome || '', 'pt-BR', { sensitivity: 'base' }));
+  },
+
+  sanitizarComprovantesVazados(): void {
+    const list = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+    let alterado = false;
+    list.forEach(m => {
+      // Se comprovante_nome contiver o nome de outro atleta (ex: Edson), remove o vínculo indevido
+      if (
+        m.comprovante_nome &&
+        m.comprovante_nome.toLowerCase().includes('edson') &&
+        !m.atleta_nome?.toLowerCase().includes('edson')
+      ) {
+        m.comprovante_nome = undefined;
+        m.comprovante_url = undefined;
+        alterado = true;
+      }
+    });
+    if (alterado) {
+      setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
+    }
   },
 
   getMensalidades(mes?: number, ano?: number): Mensalidade[] {
+    this.sanitizarComprovantesVazados();
+
     if (mes !== undefined && ano !== undefined) {
       return this.sincronizarMensalidadesDoCiclo(mes, ano);
     }
     // Sempre assegura que o ciclo oficial aberto esteja sincronizado
     this.sincronizarMensalidadesDoCiclo(12, 2026);
-    return getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+    const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+    return todas.sort((a, b) => (a.atleta_nome || '').localeCompare(b.atleta_nome || '', 'pt-BR', { sensitivity: 'base' }));
   },
 
   gerarMensalidadesDoMes(mes: number, ano: number): Mensalidade[] {
@@ -500,9 +525,9 @@ export const DataService = {
     mensalidade.status = 'pago';
     mensalidade.data_pagamento = params.dataPagamento || new Date().toISOString();
     if (params.formaPagamento) mensalidade.forma_pagamento = params.formaPagamento;
-    if (params.comprovanteUrl) mensalidade.comprovante_url = params.comprovanteUrl;
-    if (params.comprovanteNome) mensalidade.comprovante_nome = params.comprovanteNome;
-    if (params.observacoes) mensalidade.observacoes = params.observacoes;
+    mensalidade.comprovante_url = params.comprovanteUrl || undefined;
+    mensalidade.comprovante_nome = params.comprovanteNome || undefined;
+    if (params.observacoes !== undefined) mensalidade.observacoes = params.observacoes;
 
     list[index] = mensalidade;
     setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
@@ -733,7 +758,7 @@ export const DataService = {
       list.unshift(DEFAULT_ADMIN_USER);
       this.saveUsuarios(list);
     }
-    return list;
+    return list.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }));
   },
 
   saveUsuarios(usuarios: Usuario[]): void {

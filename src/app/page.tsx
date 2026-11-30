@@ -350,6 +350,7 @@ export default function Home() {
 
         {/* Modal de Baixa Rápida aberto a partir do Dashboard */}
         <BaixaModal
+          key={mensalidadeRapida?.id || 'baixa-rapida-fechado'}
           isOpen={Boolean(mensalidadeRapida)}
           onClose={() => setMensalidadeRapida(null)}
           mensalidade={mensalidadeRapida}
