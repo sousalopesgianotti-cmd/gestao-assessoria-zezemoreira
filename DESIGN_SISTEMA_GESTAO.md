@@ -374,6 +374,33 @@
     * Implementação de `DataService.sanitizarComprovantesVazados()` para desvincular quaisquer comprovantes atribuídos erroneamente entre atletas no armazenamento.
 * **Consequências Positivas:** Garantia de 100% de isolamento entre atletas, zero vazamento de arquivos de comprovantes, capacidade de desanexar comprovantes e consistência alfabética perfeita em todas as telas financeiras e cadastrais.
 
+---
+
+### 21. Gestão Completa de Despesas: Persistência Multi-mês, Upload de Comprovante e Card de Destaque no Painel Geral (Decision D25)
+* **Data:** 30/11/2026
+* **Contexto:**
+  * Ao registrar despesas com datas de meses distintos do mês ativo (exemplo: despesa `"Credito |Google Antigravity"` em `28/11/2026` enquanto a tela estava filtrando Dezembro/2026), a despesa era salva no banco mas não aparecia na listagem nem somava no total visível, dando a impressão de não ter sido salva por falta de um seletor de mês/ano na tela de despesas.
+  * Havia a necessidade de anexar comprovantes (imagens ou PDF) diretamente no lançamento da despesa, com visualização em miniatura, modal de comprovante e botões de `Trocar` e `[🗑️ Remover]`.
+  * Toda despesa precisava ser deduzida no Resultado Líquido ($\text{Resultado Líquido} = \text{Recebido} - \text{Despesas}$) e contar com um card de indicador dedicado no Painel Geral (Dashboard), que anteriormente continha apenas 4 cards.
+* **Decisão:**
+  * **Seletor de Mês/Ano e Sincronização Inteligente em `DespesasView.tsx`:**
+    * Adicionada barra de navegação mensal no cabeçalho (`← Anterior [Mês / Ano] Próximo →`) permitindo ao administrador auditar gastos de qualquer período.
+    * No `handleSaveDespesa` (`page.tsx`), foi adicionada detecção automática do mês da despesa recém-cadastrada: se uma despesa for lançada com data de outro mês, o sistema automaticamente atualiza o mês/ano ativo para exibir imediatamente o gasto lançado.
+  * **Suporte Completo a Comprovantes de Despesa:**
+    * Adicionados os campos `comprovante_url?: string` e `comprovante_nome?: string` à entidade `Despesa` (`types/index.ts` e `storage.ts`).
+    * No modal de cadastro de despesa, incluído campo de upload com suporte a imagens (PNG/JPG) e PDFs de até 5MB, com pré-visualização, botão `Trocar` e botão `[🗑️ Remover]`.
+    * Na tabela de despesas, adicionada coluna `Comprovante` com botão `[👁️ Ver Anexo]` que abre modal dedicado (`ComprovanteDespesaModal`) com exibição da imagem ou botão para baixar o PDF.
+  * **Indicador Dedicado no Painel Geral (Dashboard) & Cálculo do Resultado Líquido:**
+    * Grid de métricas do topo do `DashboardView.tsx` expandido para 5 cards (`grid-cols-2 md:grid-cols-3 lg:grid-cols-5`):
+      1. *Atletas Ativos*
+      2. *Recebido (Pago)* (Verde)
+      3. *Despesas do Mês* (Destaque Rose/Vermelho com `TrendingDown`, valor total das despesas e redirecionamento com 1 clique para a tela de despesas)
+      4. *Em Atraso* (Âmbar com `AlertTriangle`)
+      5. *Resultado Líquido* ($\text{Recebido} - \text{Despesas}$, com destaque verde esmeralda se positivo ou vermelho se negativo).
+    * `DataService.getResumoMes()` e `FechamentoMensalView.tsx` garantem a apuração em tempo real do Resultado Líquido com dedução estrita de todas as despesas lançadas.
+* **Consequências Positivas:** Visibilidade imediata de qualquer despesa cadastrada, auditoria com comprovantes anexados, painel executivo com métrica explícita de despesas e cálculo transparente do lucro líquido da assessoria.
+
+
 
 
 

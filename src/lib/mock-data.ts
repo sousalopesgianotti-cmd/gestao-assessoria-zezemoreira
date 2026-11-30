@@ -602,7 +602,16 @@ export const INITIAL_MENSALIDADES: Mensalidade[] = INITIAL_ATLETAS.map((atleta) 
   };
 });
 
-export const INITIAL_DESPESAS: Despesa[] = [];
+export const INITIAL_DESPESAS: Despesa[] = [
+  {
+    id: 'desp-init-01',
+    descricao: 'Credito |Google Antigravity',
+    categoria: 'Operacional',
+    valor: 120.00,
+    data_despesa: '2026-11-28',
+    created_at: '2026-11-28T10:00:00Z',
+  }
+];
 export const INITIAL_DISPAROS: DisparoWhatsApp[] = [];
 
 export const INITIAL_TREINOS: TreinoEvento[] = [

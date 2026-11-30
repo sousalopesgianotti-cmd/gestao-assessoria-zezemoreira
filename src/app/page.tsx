@@ -156,6 +156,18 @@ export default function Home() {
   // Handlers Despesas
   const handleSaveDespesa = (despesaData: Omit<Despesa, 'id'> & { id?: string }) => {
     DataService.saveDespesa(despesaData);
+    if (despesaData.data_despesa) {
+      const partes = despesaData.data_despesa.split('-');
+      if (partes.length === 3) {
+        const ano = parseInt(partes[0], 10);
+        const mes = parseInt(partes[1], 10);
+        if (!isNaN(mes) && !isNaN(ano) && (mes !== mesSelecionado || ano !== anoSelecionado)) {
+          setMesSelecionado(mes);
+          setAnoSelecionado(ano);
+          return;
+        }
+      }
+    }
     loadData();
   };
 
@@ -299,6 +311,10 @@ export default function Home() {
             despesas={despesas}
             mesSelecionado={mesSelecionado}
             anoSelecionado={anoSelecionado}
+            onChangeMes={(mes, ano) => {
+              setMesSelecionado(mes);
+              setAnoSelecionado(ano);
+            }}
             onSaveDespesa={handleSaveDespesa}
             onDeleteDespesa={handleDeleteDespesa}
           />

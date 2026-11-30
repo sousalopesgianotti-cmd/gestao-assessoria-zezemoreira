@@ -87,12 +87,12 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* 4 Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      {/* 5 Metric Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         {/* Atletas Ativos */}
         <div 
           onClick={() => setActiveTab('atletas')}
-          className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-300 transition-all cursor-pointer group"
+          className="bg-white p-4 lg:p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-300 transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Atletas Ativos</span>
@@ -100,8 +100,8 @@ export function DashboardView({
               <Users className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-2xl font-black text-slate-900 mt-2">{atletasAtivos.length}</p>
-          <p className="text-[11px] text-emerald-600 font-medium mt-1">
+          <p className="text-xl lg:text-2xl font-black text-slate-900 mt-2">{atletasAtivos.length}</p>
+          <p className="text-[11px] text-emerald-600 font-medium mt-1 truncate">
             {atletas.length} atletas totais na base
           </p>
         </div>
@@ -109,7 +109,7 @@ export function DashboardView({
         {/* Receitas Confirmadas */}
         <div 
           onClick={() => setActiveTab('mensalidades')}
-          className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-300 transition-all cursor-pointer group"
+          className="bg-white p-4 lg:p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-300 transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Recebido (Pago)</span>
@@ -117,43 +117,68 @@ export function DashboardView({
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-xl lg:text-2xl font-black text-emerald-700 mt-2 truncate">{formatCurrency(resumo.total_recebido)}</p>
+          <p className="text-lg lg:text-xl xl:text-2xl font-black text-emerald-700 mt-2 truncate">{formatCurrency(resumo.total_recebido)}</p>
           <p className="text-[11px] text-slate-400 mt-1 truncate">
             de {formatCurrency(resumo.total_previsto)} previsto
+          </p>
+        </div>
+
+        {/* Despesas do Mês (Indicador Dedicado no Painel Geral) */}
+        <div 
+          onClick={() => setActiveTab('despesas')}
+          className="bg-white p-4 lg:p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-rose-300 transition-all cursor-pointer group"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider">Despesas</span>
+            <div className="p-2 bg-rose-50 text-rose-600 rounded-xl group-hover:bg-rose-600 group-hover:text-white transition-colors">
+              <TrendingDown className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-lg lg:text-xl xl:text-2xl font-black text-rose-700 mt-2 truncate">{formatCurrency(resumo.total_despesas)}</p>
+          <p className="text-[11px] text-rose-600 font-medium mt-1 truncate">
+            {despesas.length} gasto(s) no mês
           </p>
         </div>
 
         {/* Em Atraso / Pendentes */}
         <div 
           onClick={() => setActiveTab('mensalidades')}
-          className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-rose-300 transition-all cursor-pointer group"
+          className="bg-white p-4 lg:p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-amber-300 transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider">Em Atraso</span>
-            <div className="p-2 bg-rose-50 text-rose-600 rounded-xl group-hover:bg-rose-600 group-hover:text-white transition-colors">
+            <span className="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Em Atraso</span>
+            <div className="p-2 bg-amber-50 text-amber-600 rounded-xl group-hover:bg-amber-600 group-hover:text-white transition-colors">
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-xl lg:text-2xl font-black text-rose-700 mt-2 truncate">{formatCurrency(resumo.total_atrasado)}</p>
-          <p className="text-[11px] text-rose-600 font-medium mt-1 truncate">
-            {atrasadas.length} atletas para cobrança
+          <p className="text-lg lg:text-xl xl:text-2xl font-black text-amber-700 mt-2 truncate">{formatCurrency(resumo.total_atrasado)}</p>
+          <p className="text-[11px] text-amber-600 font-medium mt-1 truncate">
+            {atrasadas.length} atleta(s) para cobrança
           </p>
         </div>
 
         {/* Saldo Líquido do Mês */}
         <div 
           onClick={() => setActiveTab('fechamento')}
-          className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-300 transition-all cursor-pointer group"
+          className="bg-white p-4 lg:p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-300 transition-all cursor-pointer group"
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Resultado Líquido</span>
-            <div className="p-2 bg-slate-100 text-slate-700 rounded-xl group-hover:bg-slate-900 group-hover:text-white transition-colors">
-              <TrendingUp className="w-4 h-4" />
+            <div className={`p-2 rounded-xl transition-colors ${
+              resumo.saldo_liquido >= 0 
+                ? 'bg-emerald-50 text-emerald-700 group-hover:bg-emerald-700 group-hover:text-white' 
+                : 'bg-rose-50 text-rose-700 group-hover:bg-rose-700 group-hover:text-white'
+            }`}>
+              {resumo.saldo_liquido >= 0 ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
             </div>
           </div>
-          <p className="text-xl lg:text-2xl font-black text-slate-900 mt-2 truncate">{formatCurrency(resumo.saldo_liquido)}</p>
+          <p className={`text-lg lg:text-xl xl:text-2xl font-black mt-2 truncate ${
+            resumo.saldo_liquido >= 0 ? 'text-emerald-700' : 'text-rose-700'
+          }`}>
+            {formatCurrency(resumo.saldo_liquido)}
+          </p>
           <p className="text-[11px] text-slate-500 mt-1 truncate">
-            Despesas: {formatCurrency(resumo.total_despesas)}
+            Recebido - Despesas
           </p>
         </div>
       </div>

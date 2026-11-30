@@ -72,6 +72,7 @@ export interface Despesa {
   valor: number;
   data_despesa: string; // YYYY-MM-DD
   comprovante_url?: string;
+  comprovante_nome?: string;
   created_at?: string;
 }
 
