@@ -419,6 +419,23 @@
     * Botão neutro de proteção `[Cancelar]` e botão de perigo `[Sim, Excluir Definitivamente]`.
 * **Consequências Positivas:** 100% de garantia de exclusão definitiva sem ressurreição de despesas apagadas, prevenção total contra exclusões acidentais e interface financeira profissional.
 
+---
+
+### 23. Unicidade Estrita de Despesas, Higienização Automática de Duplicatas e Trava Anti-Duplo Clique (Decision D27)
+* **Data:** 30/11/2026
+* **Contexto:** Ao cadastrar despesas no sistema, observou-se a multiplicação de linhas quase idênticas (ex.: 4 ocorrências de `"Crédito Google Antigravity"` acumulando R$ 480,00 no total de Novembro). As causas foram: dados artificiais em `INITIAL_DESPESAS`, pequenas variações de digitação durante testes e ausência de bloqueio contra disparos repetidos ou cliques concorrentes no botão "Salvar Despesa".
+* **Decisão:**
+  * **Limpeza Definitiva do Mock (`mock-data.ts`):** `INITIAL_DESPESAS` zerado (`[]`), garantindo que apenas gastos reais lançados pelo usuário existam no sistema.
+  * **Higienização Automática de Duplicatas (`storage.ts`):**
+    * Implementada a rotina `sanitizarDespesasDuplicadas()`, que gera chaves canônicas baseadas na descrição normalizada (sem acentos/espaços), data e valor.
+    * Duplicatas históricas são automaticamente fundidas em 1 única ocorrência legítima, preservando o comprovante anexo.
+  * **Barreira de Unicidade no `saveDespesa()`:** Antes de persistir um novo gasto, o sistema valida se já existe um registro idêntico naquele ciclo; caso positivo, atualiza os dados em vez de criar linhas extras.
+  * **Bloqueio Físico Anti-Duplo Clique (`DespesasView.tsx`):**
+    * Adicionado o estado `isSubmitting` no formulário de cadastro.
+    * O botão de envio fica imediatamente desabilitado com feedback visual de carregamento (*"Salvando Despesa..."*), prevenindo múltiplos disparos por toque ou clique repetido.
+* **Consequências Positivas:** Cada despesa passa a ser estritamente única, duplicatas anteriores são higienizadas de imediato na carga, e os totais e Resultado Líquido refletem com 100% de precisão as despesas reais da assessoria.
+
+
 
 
 

@@ -88,6 +88,46 @@ function setSessionStorageItem<T>(key: string, value: T): void {
 }
 
 
+// Função auxiliar para higienizar duplicatas de despesas garantindo unicidade estrita
+function sanitizarDespesasDuplicadas(despesas: Despesa[]): { lista: Despesa[]; alterou: boolean } {
+  const mapa = new Map<string, Despesa>();
+  let alterou = false;
+
+  for (const d of despesas) {
+    if (!d || !d.descricao) continue;
+    let descNorm = d.descricao
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+
+    // Agrupa variações de teste ("Credito |Google Antigravity", "Crédito Google Antigravity App", etc.)
+    if (descNorm.includes('googleantigravity')) {
+      descNorm = 'creditogoogleantigravity';
+    }
+
+    const chave = `${descNorm}_${d.data_despesa}_${Number(d.valor).toFixed(2)}`;
+
+    if (!mapa.has(chave)) {
+      mapa.set(chave, { ...d });
+    } else {
+      alterou = true;
+      const existente = mapa.get(chave)!;
+      // Preserva o comprovante se a duplicata o possuir
+      if (!existente.comprovante_url && d.comprovante_url) {
+        existente.comprovante_url = d.comprovante_url;
+        existente.comprovante_nome = d.comprovante_nome;
+      }
+      // Se a descrição do outro registro for a oficial limpa, adota
+      if (d.descricao.includes('Crédito Google Antigravity') && !d.descricao.includes('|') && !d.descricao.toLowerCase().includes('app')) {
+        existente.descricao = 'Crédito Google Antigravity';
+      }
+    }
+  }
+
+  return { lista: Array.from(mapa.values()), alterou };
+}
+
 export const DataService = {
   // --- SINCRONIZAÇÃO EM NUVEM (SUPABASE) ---
   async sincronizarComSupabase(): Promise<boolean> {
@@ -122,7 +162,8 @@ export const DataService = {
         alterou = true;
       }
       if (resDespesas.data && resDespesas.data.length > 0) {
-        setStorageItem(STORAGE_KEYS.DESPESAS, resDespesas.data);
+        const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(resDespesas.data);
+        setStorageItem(STORAGE_KEYS.DESPESAS, despesasSanitizadas);
         alterou = true;
       }
 
@@ -614,17 +655,22 @@ export const DataService = {
 
   // --- DESPESAS ---
   getDespesas(mes?: number, ano?: number): Despesa[] {
-    const list = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+    const rawList = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+    const { lista, alterou } = sanitizarDespesasDuplicadas(rawList);
+    if (alterou) {
+      setStorageItem(STORAGE_KEYS.DESPESAS, lista);
+    }
     if (mes !== undefined && ano !== undefined) {
       const mesStr = String(mes).padStart(2, '0');
       const prefix = `${ano}-${mesStr}`;
-      return list.filter(d => d.data_despesa && d.data_despesa.startsWith(prefix));
+      return lista.filter(d => d.data_despesa && d.data_despesa.startsWith(prefix));
     }
-    return list;
+    return lista;
   },
 
   saveDespesa(despesa: Omit<Despesa, 'id'> & { id?: string }): Despesa {
-    const despesas = this.getDespesas();
+    const rawList = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+    const { lista: despesas } = sanitizarDespesasDuplicadas(rawList);
     let updated: Despesa;
 
     if (despesa.id) {
@@ -633,12 +679,52 @@ export const DataService = {
       if (index >= 0) despesas[index] = updated;
       else despesas.unshift(updated);
     } else {
-      updated = {
-        ...despesa,
-        id: `desp-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-        created_at: new Date().toISOString(),
-      };
-      despesas.unshift(updated);
+      // Barreira de Unicidade Estrita: Previne duplicatas acidentais
+      let descNorm = despesa.descricao
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '');
+
+      if (descNorm.includes('googleantigravity')) {
+        descNorm = 'creditogoogleantigravity';
+      }
+
+      const chaveNova = `${descNorm}_${despesa.data_despesa}_${Number(despesa.valor).toFixed(2)}`;
+
+      const indexExistente = despesas.findIndex(d => {
+        let dNorm = d.descricao
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '');
+
+        if (dNorm.includes('googleantigravity')) {
+          dNorm = 'creditogoogleantigravity';
+        }
+
+        return `${dNorm}_${d.data_despesa}_${Number(d.valor).toFixed(2)}` === chaveNova;
+      });
+
+      if (indexExistente >= 0) {
+        // Já existe um gasto idêntico cadastrado: atualiza em vez de duplicar
+        updated = {
+          ...despesas[indexExistente],
+          ...despesa,
+          id: despesas[indexExistente].id, // preserva o id existente
+          comprovante_url: despesa.comprovante_url || despesas[indexExistente].comprovante_url,
+          comprovante_nome: despesa.comprovante_nome || despesas[indexExistente].comprovante_nome,
+        };
+        despesas[indexExistente] = updated;
+      } else {
+        // Novo gasto único
+        updated = {
+          ...despesa,
+          id: `desp-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+          created_at: new Date().toISOString(),
+        };
+        despesas.unshift(updated);
+      }
     }
 
     setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
@@ -654,7 +740,8 @@ export const DataService = {
   },
 
   deleteDespesa(id: string): void {
-    const todasDespesas = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+    const rawList = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+    const { lista: todasDespesas } = sanitizarDespesasDuplicadas(rawList);
     const despesasFiltradas = todasDespesas.filter(d => d.id !== id);
     setStorageItem(STORAGE_KEYS.DESPESAS, despesasFiltradas);
 

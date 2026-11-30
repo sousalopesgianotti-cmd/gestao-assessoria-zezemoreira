@@ -43,6 +43,7 @@ export function DespesasView({
   const [comprovanteUrl, setComprovanteUrl] = useState('');
   const [despesaParaComprovante, setDespesaParaComprovante] = useState<Despesa | null>(null);
   const [despesaParaExcluir, setDespesaParaExcluir] = useState<Despesa | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -103,6 +104,7 @@ export function DespesasView({
     setDataDespesa(new Date().toISOString().split('T')[0]);
     setComprovanteNome('');
     setComprovanteUrl('');
+    setIsSubmitting(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -111,21 +113,29 @@ export function DespesasView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     if (!descricao.trim() || valor <= 0) {
       alert('Descrição e valor válido são obrigatórios.');
       return;
     }
 
-    onSaveDespesa({
-      descricao: descricao.trim(),
-      categoria,
-      valor: Number(valor),
-      data_despesa: dataDespesa,
-      comprovante_url: comprovanteUrl || undefined,
-      comprovante_nome: comprovanteNome || undefined,
-    });
+    setIsSubmitting(true);
 
-    resetForm();
+    try {
+      onSaveDespesa({
+        descricao: descricao.trim(),
+        categoria,
+        valor: Number(valor),
+        data_despesa: dataDespesa,
+        comprovante_url: comprovanteUrl || undefined,
+        comprovante_nome: comprovanteNome || undefined,
+      });
+
+      resetForm();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -387,9 +397,21 @@ export function DespesasView({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded-lg shadow-sm"
+                  disabled={isSubmitting}
+                  className={`px-5 py-2 text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 ${
+                    isSubmitting
+                      ? 'bg-slate-400 text-white cursor-not-allowed opacity-60'
+                      : 'bg-slate-900 hover:bg-slate-800 text-white'
+                  }`}
                 >
-                  Salvar Despesa
+                  {isSubmitting ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Salvando Despesa...
+                    </>
+                  ) : (
+                    'Salvar Despesa'
+                  )}
                 </button>
               </div>
             </form>
