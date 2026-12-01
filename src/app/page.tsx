@@ -224,6 +224,15 @@ export default function Home() {
     loadData();
   };
 
+  // Seleciona aba garantindo ciclo padrão oficial em Mensalidades
+  const handleSelectTab = (tab: TabType) => {
+    if (tab === 'mensalidades' && mesSelecionado !== 12) {
+      setMesSelecionado(12);
+      setAnoSelecionado(2026);
+    }
+    setActiveTab(tab);
+  };
+
   const totalAtrasadas = mensalidades.filter(m => m.status === 'atrasado').length;
 
   if (isLoading) {
@@ -246,7 +255,7 @@ export default function Home() {
       {/* Sidebar Lateral */}
       <Sidebar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={handleSelectTab}
         totalAtletas={atletas.length}
         totalTreinos={treinos.length}
         totalAtrasadas={totalAtrasadas}
@@ -268,7 +277,7 @@ export default function Home() {
             despesas={despesas}
             resumo={resumo}
             pixConfig={pixConfig}
-            setActiveTab={setActiveTab}
+            setActiveTab={handleSelectTab}
             onDarBaixaRapida={(m) => setMensalidadeRapida(m)}
           />
         )}

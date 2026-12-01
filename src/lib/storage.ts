@@ -450,12 +450,6 @@ export const DataService = {
 
   // --- MENSALIDADES ---
   sincronizarMensalidadesDoCiclo(mes: number, ano: number): Mensalidade[] {
-    // Não gera cobrança para meses anteriores a dezembro de 2026 (regra oficial de início em 12/2026)
-    if (ano < 2026 || (ano === 2026 && mes < 12)) {
-      const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
-      return todas.filter(m => m.mes_referencia === mes && m.ano_referencia === ano);
-    }
-
     const todasMensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
     const atletasAtivos = this.getAtletas().filter(a => a.status === 'ativo');
     let alterado = false;
@@ -562,7 +556,8 @@ export const DataService = {
     if (mes !== undefined && ano !== undefined) {
       return this.sincronizarMensalidadesDoCiclo(mes, ano);
     }
-    // Sempre assegura que o ciclo oficial aberto esteja sincronizado
+    // Sempre assegura que os ciclos oficiais de Novembro e Dezembro estejam sincronizados
+    this.sincronizarMensalidadesDoCiclo(11, 2026);
     this.sincronizarMensalidadesDoCiclo(12, 2026);
     const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
     return todas.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));

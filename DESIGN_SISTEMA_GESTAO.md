@@ -435,6 +435,18 @@
     * O botão de envio fica imediatamente desabilitado com feedback visual de carregamento (*"Salvando Despesa..."*), prevenindo múltiplos disparos por toque ou clique repetido.
 * **Consequências Positivas:** Cada despesa passa a ser estritamente única, duplicatas anteriores são higienizadas de imediato na carga, e os totais e Resultado Líquido refletem com 100% de precisão as despesas reais da assessoria.
 
+---
+
+### 24. Faturamento e Cobrança Multi-Ciclo Garantida (Novembro e Dezembro) e Abertura Padrão no Ciclo Oficial (Decision D28)
+* **Data:** 30/11/2026
+* **Contexto:** Ao navegar para a aba `Mensalidades & Cobrança` após auditar despesas lançadas em Novembro/2026, a tela exibia uma listagem em branco com *"0 atletas faturados"* e total de R$ 0,00. A causa foi a existência de uma trava em `storage.ts:sincronizarMensalidadesDoCiclo()` que bloqueava a geração de cobranças para meses anteriores a Dezembro de 2026.
+* **Decisão:**
+  * **Remoção da Restrição de Meses (`storage.ts`):** Eliminada a trava `mes < 12`. O sistema agora é capaz de faturar e sincronizar os 37 atletas da assessoria para qualquer ciclo (passado, presente ou futuro).
+  * **Sincronização Garantida dos Ciclos de Novembro e Dezembro:** O `storage.ts:getMensalidades()` garante que tanto o ciclo oficial de **Dezembro/2026** (R$ 2.150,00 previsto) quanto o ciclo de **Novembro/2026** contenham todos os 37 atletas faturados de acordo com seus respectivos planos (R$ 50, R$ 100 ou R$ 150) e dias de vencimento.
+  * **Abertura Inteligente no Ciclo Oficial (`page.tsx`):** Ao clicar em `Mensalidades & Cobrança` na barra lateral ou no Dashboard, a tela abre por padrão no ciclo oficial aberto (**Dezembro / 2026**). Caso o usuário utilize o seletor `← Anterior`, todos os 37 atletas aparecem faturados normalmente em Novembro/2026, eliminando 100% de telas em branco.
+* **Consequências Positivas:** Integridade cadastral e financeira em todos os meses consultados, visibilidade imediata de todos os atletas em qualquer período e liberdade para auditoria retroativa sem perda de dados.
+
+
 
 
 
