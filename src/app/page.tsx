@@ -25,12 +25,22 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [isAlterarCredenciaisOpen, setIsAlterarCredenciaisOpen] = useState<boolean>(false);
   
-  // Mês e Ano de navegação (Início oficial das cobranças em Dezembro/2026)
-  const [mesSelecionado, setMesSelecionado] = useState<number>(12);
-  const [anoSelecionado, setAnoSelecionado] = useState<number>(2026);
-  // Mês e Ano independentes para a tela de Despesas & Gastos
-  const [mesDespesas, setMesDespesas] = useState<number>(12);
-  const [anoDespesas, setAnoDespesas] = useState<number>(2026);
+  const getMesAnoAtualLocal = () => {
+    const now = new Date();
+    return { mes: now.getMonth() + 1, ano: now.getFullYear() };
+  };
+  const { mes: mesAtualInit, ano: anoAtualInit } = getMesAnoAtualLocal();
+  const isCicloCobrancaAtualValido = anoAtualInit > 2026 || (anoAtualInit === 2026 && mesAtualInit >= 12);
+
+  // Mês e Ano de cobranças/vencimentos (Início oficial em Dezembro/2026)
+  const [mesSelecionado, setMesSelecionado] = useState<number>(isCicloCobrancaAtualValido ? mesAtualInit : 12);
+  const [anoSelecionado, setAnoSelecionado] = useState<number>(isCicloCobrancaAtualValido ? anoAtualInit : 2026);
+  // Mês e Ano reais do Caixa (Painel Geral e Fechamento Mensal DRE) iniciam no mês atual do calendário
+  const [mesCaixa, setMesCaixa] = useState<number>(mesAtualInit);
+  const [anoCaixa, setAnoCaixa] = useState<number>(anoAtualInit);
+  // Mês e Ano independentes para a tela de Despesas & Gastos (iniciam no mês atual do calendário)
+  const [mesDespesas, setMesDespesas] = useState<number>(mesAtualInit);
+  const [anoDespesas, setAnoDespesas] = useState<number>(anoAtualInit);
 
   // Estados dos Dados
   const [planos, setPlanos] = useState<Plano[]>([]);
@@ -46,8 +56,8 @@ export default function Home() {
     ultimaChecagem: new Date().toISOString(),
   });
   const [resumo, setResumo] = useState<ResumoFinanceiroMes>({
-    mes: 12,
-    ano: 2026,
+    mes: mesAtualInit,
+    ano: anoAtualInit,
     total_previsto: 0,
     total_recebido: 0,
     total_pendente: 0,
@@ -76,22 +86,26 @@ export default function Home() {
     mesOverride?: number,
     anoOverride?: number,
     mesDespOverride?: number,
-    anoDespOverride?: number
+    anoDespOverride?: number,
+    mesCaixaOverride?: number,
+    anoCaixaOverride?: number
   ) => {
     const mesAlvo = mesOverride ?? mesSelecionado;
     const anoAlvo = anoOverride ?? anoSelecionado;
     const mesDespAlvo = mesDespOverride ?? mesDespesas;
     const anoDespAlvo = anoDespOverride ?? anoDespesas;
+    const mesCaixaAlvo = mesCaixaOverride ?? mesCaixa;
+    const anoCaixaAlvo = anoCaixaOverride ?? anoCaixa;
 
     const pl = DataService.getPlanos();
     const atl = DataService.getAtletas().sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
     const tr = DataService.getTreinos();
     const mens = DataService.getMensalidades(mesAlvo, anoAlvo).sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
-    const desp = DataService.getDespesas(mesAlvo, anoAlvo);
+    const desp = DataService.getDespesas(mesCaixaAlvo, anoCaixaAlvo);
     const despView = DataService.getDespesas(mesDespAlvo, anoDespAlvo);
     const disp = DataService.getDisparos();
     const wa = DataService.getWhatsAppStatus();
-    const res = DataService.getResumoMes(mesAlvo, anoAlvo);
+    const res = DataService.getResumoMes(mesCaixaAlvo, anoCaixaAlvo);
     const pix = DataService.getPixConfig();
 
     setPlanos(pl);
@@ -117,10 +131,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    loadData(mesSelecionado, anoSelecionado, mesDespesas, anoDespesas);
+    loadData(mesSelecionado, anoSelecionado, mesDespesas, anoDespesas, mesCaixa, anoCaixa);
 
     const handleStorageChange = () => {
-      loadData(mesSelecionado, anoSelecionado, mesDespesas, anoDespesas);
+      loadData(mesSelecionado, anoSelecionado, mesDespesas, anoDespesas, mesCaixa, anoCaixa);
     };
 
     window.addEventListener('zeze_storage_updated', handleStorageChange);
@@ -128,7 +142,7 @@ export default function Home() {
       window.removeEventListener('zeze_storage_updated', handleStorageChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mesSelecionado, anoSelecionado, mesDespesas, anoDespesas]);
+  }, [mesSelecionado, anoSelecionado, mesDespesas, anoDespesas, mesCaixa, anoCaixa]);
 
   // Handlers Atletas
   const handleSaveAtleta = (atletaData: Omit<Atleta, 'id'> & { id?: string }) => {
@@ -184,7 +198,7 @@ export default function Home() {
         if (!isNaN(mes) && !isNaN(ano) && (mes !== mesDespesas || ano !== anoDespesas)) {
           setMesDespesas(mes);
           setAnoDespesas(ano);
-          loadData(mesSelecionado, anoSelecionado, mes, ano);
+          loadData(mesSelecionado, anoSelecionado, mes, ano, mesCaixa, anoCaixa);
           return;
         }
       }
@@ -355,11 +369,11 @@ export default function Home() {
             resumo={resumo}
             mensalidades={mensalidades}
             despesas={despesas}
-            mesSelecionado={mesSelecionado}
-            anoSelecionado={anoSelecionado}
+            mesSelecionado={mesCaixa}
+            anoSelecionado={anoCaixa}
             onChangeMes={(mes, ano) => {
-              setMesSelecionado(mes);
-              setAnoSelecionado(ano);
+              setMesCaixa(mes);
+              setAnoCaixa(ano);
             }}
           />
         )}

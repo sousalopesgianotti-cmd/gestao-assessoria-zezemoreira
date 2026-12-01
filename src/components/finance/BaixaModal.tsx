@@ -26,7 +26,15 @@ export function BaixaModal({
   mensalidade,
   onConfirmBaixa,
 }: BaixaModalProps) {
-  const [dataPagamento, setDataPagamento] = useState(new Date().toISOString().split('T')[0]);
+  const getHojeLocal = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  const [dataPagamento, setDataPagamento] = useState(getHojeLocal);
   const [formaPagamento, setFormaPagamento] = useState('Pix');
   const [observacoes, setObservacoes] = useState('');
   const [comprovanteNome, setComprovanteNome] = useState('');
@@ -40,7 +48,7 @@ export function BaixaModal({
       setDataPagamento(
         mensalidade.data_pagamento
           ? new Date(mensalidade.data_pagamento).toISOString().split('T')[0]
-          : new Date().toISOString().split('T')[0]
+          : getHojeLocal()
       );
       setFormaPagamento(mensalidade.forma_pagamento || 'Pix');
       setObservacoes(mensalidade.observacoes || '');

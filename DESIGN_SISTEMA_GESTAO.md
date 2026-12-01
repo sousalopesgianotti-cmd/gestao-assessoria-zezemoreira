@@ -479,6 +479,23 @@
     * Desabilitado o botão `← Anterior` quando em **Dezembro / 2026**, indicando que este é o marco inicial oficial da régua financeira.
 * **Consequências Positivas:** Zero atletas em atraso indevido (`0 pend.`, `R$ 0,00 Em Atraso`), auditoria livre de despesas em Novembro sem impactar cobranças e integridade absoluta da régua financeira a partir de Dezembro/2026.
 
+---
+
+### 27. Regime de Caixa Real no Painel Geral e Fechamento Mensal (DRE) com Mês Atual Dinâmico e Seletor na DRE (Decision D31)
+* **Data:** 30/11/2026
+* **Contexto:** Estando ainda em **Novembro/2026** (`30/11/2026`), os pagamentos antecipados (`R$ 350,00` recebidos em `30/11`) e despesas lançadas em Novembro (`R$ 120,00` em `28/11`) precisavam ser refletidos juntos no **Painel Geral** e no **Fechamento Mensal Consolidado**, que ainda exibiam o mês de Dezembro (`R$ 0,00` de despesa e `R$ 350,00` líquido) e não possuíam seletor de mês visível na tela de Fechamento.
+* **Decisão:**
+  * **Motor de Caixa Real (`storage.ts`):**
+    * Criado `pagamentoPertenceAoCaixaMes(m, mes, ano)`, classificando mensalidades pagas pela **data efetiva de pagamento (`data_pagamento`)** em hora local (com tratamento de strings `YYYY-MM-DD`, meia-noite UTC e timestamps noturnos).
+    * `getResumoMes(mes, ano)` apura `total_recebido` pelo Caixa Real do mês consultado, `total_despesas` pelos gastos do mesmo mês, e `saldo_liquido = total_recebido - total_despesas`. Para meses anteriores a `12/2026`, projeta a previsão a receber do ciclo de abertura (`12/2026`) com `total_atrasado = 0`.
+  * **Mês Atual Dinâmico (`page.tsx` & `BaixaModal.tsx`):**
+    * Criado estado dedicado `mesCaixa / anoCaixa` inicializado pela data local atual (`11/2026` hoje, avançando automaticamente em `01/12/2026`), alimentando *Painel Geral* e *Fechamento Mensal*. *Despesas & Gastos* também inicia no mês local atual, enquanto *Mensalidades & Cobrança* permanece no ciclo oficial de vencimentos (`>= 12/2026`).
+    * `BaixaModal.tsx` ajustado para inicializar `dataPagamento` pela data local do dispositivo (evitando virada antecipada por UTC após as 21h).
+  * **Seletor de Mês & Discriminação na DRE (`FechamentoMensalView.tsx`):**
+    * Adicionada barra `[← Anterior] [Mês / Ano] [Próximo →]` no cabeçalho do Fechamento Mensal Consolidado e listagem individual dos lançamentos de despesa do mês no card *Despesas por Categoria*.
+* **Consequências Positivas:** Consistência contábil total entre Painel Geral e DRE no mês real em curso (`R$ 350,00` recebidos - `R$ 120,00` despesas = `R$ 230,00` líquido em Novembro/2026) e navegação histórica completa no Fechamento Mensal.
+
+
 
 
 

@@ -107,6 +107,25 @@ function getHojeLocalISO(): string {
   return `${y}-${m}-${d}`;
 }
 
+function pagamentoPertenceAoCaixaMes(m: Mensalidade, mes: number, ano: number): boolean {
+  if (m.status !== 'pago') return false;
+  if (!m.data_pagamento) {
+    return m.mes_referencia === mes && m.ano_referencia === ano;
+  }
+  const dp = m.data_pagamento.trim();
+  // Data pura YYYY-MM-DD ou meia-noite UTC gerada pelo input type="date"
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dp) || dp.endsWith('T00:00:00.000Z')) {
+    const [yStr, mStr] = dp.split('-');
+    return parseInt(yStr, 10) === ano && parseInt(mStr, 10) === mes;
+  }
+  // Timestamp com hora: converte para o fuso local do usuário
+  const parsed = new Date(dp);
+  if (!isNaN(parsed.getTime())) {
+    return parsed.getFullYear() === ano && parsed.getMonth() + 1 === mes;
+  }
+  return m.mes_referencia === mes && m.ano_referencia === ano;
+}
+
 // Função auxiliar para higienizar duplicatas de despesas garantindo unicidade estrita
 function sanitizarDespesasDuplicadas(despesas: Despesa[]): { lista: Despesa[]; alterou: boolean } {
   const mapa = new Map<string, Despesa>();
@@ -911,31 +930,39 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.PIX_CONFIG, config);
   },
 
-  // --- RESUMO FINANCEIRO (DRE) ---
+  // --- RESUMO FINANCEIRO (DRE - REGIME DE CAIXA REAL) ---
   getResumoMes(mes: number, ano: number): ResumoFinanceiroMes {
-    const mensalidades = this.getMensalidades(mes, ano);
+    const todasMensalidades = this.getMensalidades();
     const despesas = this.getDespesas(mes, ano);
 
+    // Entradas efetivas no Caixa Real do mês/ano selecionado pela data real do pagamento
+    const total_recebido = todasMensalidades
+      .filter(m => pagamentoPertenceAoCaixaMes(m, mes, ano))
+      .reduce((acc, m) => acc + m.valor, 0);
+
+    // Previsão, a vencer e inadimplência: para meses anteriores a 12/2026 (ex: Novembro/2026),
+    // projeta o ciclo oficial de abertura (12/2026) com 0 atrasos.
+    const mensalidadesPrevisao = isCicloValidoCobranca(mes, ano)
+      ? this.getMensalidades(mes, ano)
+      : this.getMensalidades(12, 2026);
+
     let total_previsto = 0;
-    let total_recebido = 0;
     let total_pendente = 0;
     let total_atrasado = 0;
 
-    mensalidades.forEach(m => {
+    mensalidadesPrevisao.forEach(m => {
       total_previsto += m.valor;
-      if (m.status === 'pago') {
-        total_recebido += m.valor;
-      } else if (m.status === 'atrasado') {
+      if (m.status === 'atrasado' && isCicloValidoCobranca(mes, ano)) {
         total_atrasado += m.valor;
-      } else {
+      } else if (m.status !== 'pago') {
         total_pendente += m.valor;
       }
     });
 
     const total_despesas = despesas.reduce((acc, d) => acc + d.valor, 0);
     const saldo_liquido = total_recebido - total_despesas;
-    const taxa_inadimplencia_percentual = total_previsto > 0 
-      ? Math.round((total_atrasado / total_previsto) * 100) 
+    const taxa_inadimplencia_percentual = total_previsto > 0
+      ? Math.round((total_atrasado / total_previsto) * 100)
       : 0;
 
     return {
