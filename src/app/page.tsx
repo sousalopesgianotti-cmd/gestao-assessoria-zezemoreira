@@ -28,6 +28,9 @@ export default function Home() {
   // Mês e Ano de navegação (Início oficial das cobranças em Dezembro/2026)
   const [mesSelecionado, setMesSelecionado] = useState<number>(12);
   const [anoSelecionado, setAnoSelecionado] = useState<number>(2026);
+  // Mês e Ano independentes para a tela de Despesas & Gastos
+  const [mesDespesas, setMesDespesas] = useState<number>(12);
+  const [anoDespesas, setAnoDespesas] = useState<number>(2026);
 
   // Estados dos Dados
   const [planos, setPlanos] = useState<Plano[]>([]);
@@ -35,6 +38,7 @@ export default function Home() {
   const [treinos, setTreinos] = useState<TreinoEvento[]>([]);
   const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
   const [despesas, setDespesas] = useState<Despesa[]>([]);
+  const [despesasViewList, setDespesasViewList] = useState<Despesa[]>([]);
   const [disparos, setDisparos] = useState<DisparoWhatsApp[]>([]);
   const [whatsAppStatus, setWhatsAppStatus] = useState({
     conectado: true,
@@ -68,15 +72,23 @@ export default function Home() {
   const [atletaParaCardPosCadastro, setAtletaParaCardPosCadastro] = useState<Atleta | null>(null);
 
   // Recarrega todos os dados do DataService com ordenação alfabética estrita
-  const loadData = (mesOverride?: number, anoOverride?: number) => {
+  const loadData = (
+    mesOverride?: number,
+    anoOverride?: number,
+    mesDespOverride?: number,
+    anoDespOverride?: number
+  ) => {
     const mesAlvo = mesOverride ?? mesSelecionado;
     const anoAlvo = anoOverride ?? anoSelecionado;
+    const mesDespAlvo = mesDespOverride ?? mesDespesas;
+    const anoDespAlvo = anoDespOverride ?? anoDespesas;
 
     const pl = DataService.getPlanos();
     const atl = DataService.getAtletas().sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
     const tr = DataService.getTreinos();
     const mens = DataService.getMensalidades(mesAlvo, anoAlvo).sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
     const desp = DataService.getDespesas(mesAlvo, anoAlvo);
+    const despView = DataService.getDespesas(mesDespAlvo, anoDespAlvo);
     const disp = DataService.getDisparos();
     const wa = DataService.getWhatsAppStatus();
     const res = DataService.getResumoMes(mesAlvo, anoAlvo);
@@ -87,6 +99,7 @@ export default function Home() {
     setTreinos(tr);
     setMensalidades(mens);
     setDespesas(desp);
+    setDespesasViewList(despView);
     setDisparos(disp);
     setWhatsAppStatus(wa);
     setResumo(res);
@@ -104,10 +117,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    loadData(mesSelecionado, anoSelecionado);
+    loadData(mesSelecionado, anoSelecionado, mesDespesas, anoDespesas);
 
     const handleStorageChange = () => {
-      loadData(mesSelecionado, anoSelecionado);
+      loadData(mesSelecionado, anoSelecionado, mesDespesas, anoDespesas);
     };
 
     window.addEventListener('zeze_storage_updated', handleStorageChange);
@@ -115,7 +128,7 @@ export default function Home() {
       window.removeEventListener('zeze_storage_updated', handleStorageChange);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mesSelecionado, anoSelecionado]);
+  }, [mesSelecionado, anoSelecionado, mesDespesas, anoDespesas]);
 
   // Handlers Atletas
   const handleSaveAtleta = (atletaData: Omit<Atleta, 'id'> & { id?: string }) => {
@@ -168,10 +181,10 @@ export default function Home() {
       if (partes.length === 3) {
         const ano = parseInt(partes[0], 10);
         const mes = parseInt(partes[1], 10);
-        if (!isNaN(mes) && !isNaN(ano) && (mes !== mesSelecionado || ano !== anoSelecionado)) {
-          setMesSelecionado(mes);
-          setAnoSelecionado(ano);
-          loadData(mes, ano);
+        if (!isNaN(mes) && !isNaN(ano) && (mes !== mesDespesas || ano !== anoDespesas)) {
+          setMesDespesas(mes);
+          setAnoDespesas(ano);
+          loadData(mesSelecionado, anoSelecionado, mes, ano);
           return;
         }
       }
@@ -232,9 +245,9 @@ export default function Home() {
     loadData();
   };
 
-  // Seleciona aba garantindo ciclo padrão oficial em Mensalidades
+  // Seleciona aba garantindo ciclo mínimo oficial >= Dezembro/2026 em Mensalidades
   const handleSelectTab = (tab: TabType) => {
-    if (tab === 'mensalidades' && mesSelecionado !== 12) {
+    if (tab === 'mensalidades' && (anoSelecionado < 2026 || (anoSelecionado === 2026 && mesSelecionado < 12))) {
       setMesSelecionado(12);
       setAnoSelecionado(2026);
     }
@@ -325,12 +338,12 @@ export default function Home() {
 
         {activeTab === 'despesas' && (
           <DespesasView
-            despesas={despesas}
-            mesSelecionado={mesSelecionado}
-            anoSelecionado={anoSelecionado}
+            despesas={despesasViewList}
+            mesSelecionado={mesDespesas}
+            anoSelecionado={anoDespesas}
             onChangeMes={(mes, ano) => {
-              setMesSelecionado(mes);
-              setAnoSelecionado(ano);
+              setMesDespesas(mes);
+              setAnoDespesas(ano);
             }}
             onSaveDespesa={handleSaveDespesa}
             onDeleteDespesa={handleDeleteDespesa}

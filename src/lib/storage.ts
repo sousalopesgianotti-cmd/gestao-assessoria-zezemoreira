@@ -94,6 +94,19 @@ function setSessionStorageItem<T>(key: string, value: T): void {
 }
 
 
+// Regra oficial da assessoria: faturamento e inadimplência válidos estritamente a partir de Dezembro/2026
+function isCicloValidoCobranca(mes: number, ano: number): boolean {
+  return ano > 2026 || (ano === 2026 && mes >= 12);
+}
+
+function getHojeLocalISO(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 // Função auxiliar para higienizar duplicatas de despesas garantindo unicidade estrita
 function sanitizarDespesasDuplicadas(despesas: Despesa[]): { lista: Despesa[]; alterou: boolean } {
   const mapa = new Map<string, Despesa>();
@@ -161,9 +174,9 @@ export const DataService = {
         alterou = true;
       }
       if (resMensalidades.data && resMensalidades.data.length > 0) {
-        const sortedMens = [...resMensalidades.data].sort((a: any, b: any) => 
-          compareNamesAlphabetically(a.atleta_nome, b.atleta_nome)
-        );
+        const sortedMens = [...resMensalidades.data]
+          .filter((m: any) => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia))
+          .sort((a: any, b: any) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
         setStorageItem(STORAGE_KEYS.MENSALIDADES, sortedMens);
         alterou = true;
       }
@@ -472,13 +485,37 @@ export const DataService = {
   },
 
   // --- MENSALIDADES ---
+  sanitizarMensalidadesInicioOficial(): void {
+    const list = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+    const filtradas = list.filter(m => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia));
+    if (filtradas.length !== list.length) {
+      setStorageItem(STORAGE_KEYS.MENSALIDADES, filtradas);
+      // Limpa também eventuais registros anteriores a 12/2026 no Supabase caso configurado
+      if (isSupabaseConfigured && supabase) {
+        supabase
+          .from('mensalidades')
+          .delete()
+          .or('ano_referencia.lt.2026,and(ano_referencia.eq.2026,mes_referencia.lt.12)')
+          .then(({ error }) => {
+            if (error) console.warn('Limpeza de ciclos anteriores a 12/2026 no Supabase:', error.message);
+          });
+      }
+    }
+  },
+
   sincronizarMensalidadesDoCiclo(mes: number, ano: number): Mensalidade[] {
-    const todasMensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+    // Regra oficial: não gera nem exibe cobranças anteriores a Dezembro/2026
+    if (!isCicloValidoCobranca(mes, ano)) {
+      return [];
+    }
+
+    const todasMensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES)
+      .filter(m => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia));
     const atletasAtivos = this.getAtletas().filter(a => a.status === 'ativo');
     let alterado = false;
 
     const mesFormatado = String(mes).padStart(2, '0');
-    const hoje = new Date().toISOString().split('T')[0];
+    const hoje = getHojeLocalISO();
 
     atletasAtivos.forEach(atleta => {
       // Localiza a mensalidade pelo atleta_id ou pelo nome exato (se cadastrado sem id fixo)
@@ -490,10 +527,10 @@ export const DataService = {
 
       const dia = String(Math.min(atleta.dia_vencimento || 10, 28)).padStart(2, '0');
       const dataVenc = `${ano}-${mesFormatado}-${dia}`;
+      const statusCalculado = dataVenc < hoje ? 'atrasado' : 'pendente';
 
       if (idx === -1) {
         // Nova mensalidade para o atleta ativo no ciclo
-        const status = dataVenc < hoje ? 'atrasado' : 'pendente';
         todasMensalidades.push({
           id: `mens-${atleta.id}-${ano}-${mes}`,
           atleta_id: atleta.id,
@@ -503,7 +540,7 @@ export const DataService = {
           ano_referencia: ano,
           valor: atleta.valor_mensalidade,
           data_vencimento: dataVenc,
-          status: status,
+          status: statusCalculado,
           forma_pagamento: atleta.forma_pagamento_preferencial || 'Pix',
           created_at: new Date().toISOString(),
         });
@@ -531,7 +568,10 @@ export const DataService = {
           }
           if (existente.data_vencimento !== dataVenc) {
             existente.data_vencimento = dataVenc;
-            existente.status = dataVenc < hoje ? 'atrasado' : 'pendente';
+            existente.status = statusCalculado;
+            mudou = true;
+          } else if (existente.status !== statusCalculado) {
+            existente.status = statusCalculado;
             mudou = true;
           }
           if (mudou) {
@@ -575,14 +615,15 @@ export const DataService = {
 
   getMensalidades(mes?: number, ano?: number): Mensalidade[] {
     this.sanitizarComprovantesVazados();
+    this.sanitizarMensalidadesInicioOficial();
 
     if (mes !== undefined && ano !== undefined) {
       return this.sincronizarMensalidadesDoCiclo(mes, ano);
     }
-    // Sempre assegura que os ciclos oficiais de Novembro e Dezembro estejam sincronizados
-    this.sincronizarMensalidadesDoCiclo(11, 2026);
+    // Sempre assegura que apenas o ciclo oficial a partir de Dezembro/2026 esteja sincronizado
     this.sincronizarMensalidadesDoCiclo(12, 2026);
-    const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+    const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES)
+      .filter(m => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia));
     return todas.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
   },
 
@@ -648,7 +689,7 @@ export const DataService = {
     const index = list.findIndex(m => m.id === id);
     if (index === -1) return;
 
-    const hoje = new Date().toISOString().split('T')[0];
+    const hoje = getHojeLocalISO();
     const dataVenc = list[index].data_vencimento;
 
     list[index].status = dataVenc < hoje ? 'atrasado' : 'pendente';

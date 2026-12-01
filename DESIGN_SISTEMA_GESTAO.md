@@ -463,6 +463,23 @@
     * Adicionado banner de confirmação visual após salvar despesa e bloqueio durante leitura de arquivo (`isReadingFile`).
 * **Consequências Positivas:** Persistência inabalável após `F5` ou troca de abas, proteção total contra perda silenciosa por erro de schema/payload na nuvem e lançamento direto no mês visualizado.
 
+---
+
+### 26. Início Oficial de Pagamentos em Dezembro/2026, Limpeza de Atrasos Retroativos e Mês Independente para Despesas (Decision D30)
+* **Data:** 30/11/2026
+* **Contexto:** Como em D28 foram geradas mensalidades retroativas para Novembro/2026 ao navegar para o mês anterior, os 37 atletas passaram a acumular cobranças vencidas em Novembro, gerando 37 atletas marcados em atraso indevidamente. A regra de negócio oficial da assessoria determina que todos os pagamentos devem ser considerados estritamente a partir de **Dezembro/2026 em diante**, não havendo nenhum atleta em atraso antes disso.
+* **Decisão:**
+  * **Regra Canônica de Ciclo (`storage.ts`):**
+    * Criados `isCicloValidoCobranca(mes, ano)` (`ano > 2026 || (ano === 2026 && mes >= 12)`) e `getHojeLocalISO()` (evitando antecipação de virada de dia por UTC).
+    * Implementado `sanitizarMensalidadesInicioOficial()` em `getMensalidades()`, removendo do armazenamento local (e do Supabase quando configurado) todas as mensalidades anteriores a `12/2026`.
+    * `sincronizarMensalidadesDoCiclo(mes, ano)` e `sincronizarComSupabase()` bloqueiam qualquer geração ou carga de mensalidades anteriores a Dezembro/2026.
+  * **Independência de Navegação de Despesas (`page.tsx`):**
+    * Criado estado dedicado `mesDespesas / anoDespesas` para `DespesasView`, preservando `mesSelecionado / anoSelecionado` (iniciando em `12/2026`) exclusivamente para o *Painel Geral*, *Mensalidades* e *Fechamento*.
+  * **Trava Visual em Cobranças (`MensalidadesView.tsx`):**
+    * Desabilitado o botão `← Anterior` quando em **Dezembro / 2026**, indicando que este é o marco inicial oficial da régua financeira.
+* **Consequências Positivas:** Zero atletas em atraso indevido (`0 pend.`, `R$ 0,00 Em Atraso`), auditoria livre de despesas em Novembro sem impactar cobranças e integridade absoluta da régua financeira a partir de Dezembro/2026.
+
+
 
 
 

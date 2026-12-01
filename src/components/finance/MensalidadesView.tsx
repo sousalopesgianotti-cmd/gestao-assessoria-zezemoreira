@@ -76,7 +76,12 @@ export function MensalidadesView({
       .sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
   }, [mensalidades, searchTerm, statusFilter]);
 
+  const isInicioOficial = anoSelecionado === 2026 && mesSelecionado === 12;
+
   const handlePrevMes = () => {
+    if (isInicioOficial || anoSelecionado < 2026 || (anoSelecionado === 2026 && mesSelecionado <= 12)) {
+      return;
+    }
     if (mesSelecionado === 1) {
       onChangeMes(12, anoSelecionado - 1);
     } else {
@@ -133,7 +138,13 @@ export function MensalidadesView({
           <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-700">
             <button
               onClick={handlePrevMes}
-              className="px-2.5 py-1 hover:bg-white rounded-lg transition-colors"
+              disabled={isInicioOficial}
+              title={isInicioOficial ? 'Início oficial das cobranças em Dezembro/2026' : 'Mês anterior'}
+              className={`px-2.5 py-1 rounded-lg transition-colors ${
+                isInicioOficial
+                  ? 'text-slate-400 cursor-not-allowed opacity-50'
+                  : 'hover:bg-white'
+              }`}
             >
               ← Anterior
             </button>
