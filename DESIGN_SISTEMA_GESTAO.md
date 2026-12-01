@@ -495,6 +495,21 @@
     * Adicionada barra `[← Anterior] [Mês / Ano] [Próximo →]` no cabeçalho do Fechamento Mensal Consolidado e listagem individual dos lançamentos de despesa do mês no card *Despesas por Categoria*.
 * **Consequências Positivas:** Consistência contábil total entre Painel Geral e DRE no mês real em curso (`R$ 350,00` recebidos - `R$ 120,00` despesas = `R$ 230,00` líquido em Novembro/2026) e navegação histórica completa no Fechamento Mensal.
 
+---
+
+### 28. Filtro Unificado por Dia de Vencimento em Mensalidades & Cobranças e Gestão de Atletas (Decision D32)
+* **Data:** 30/11/2026
+* **Contexto:** A tela `Gestão de Atletas` possuía um filtro dropdown por dia de vencimento (*"Todos os Vencimentos"*, *"Vencimento Dia X"*), mas a tela `Mensalidades & Cobranças` filtrava apenas por nome/WhatsApp e status (`Todos | Pago | Pendente | Atrasado`), dificultando a localização rápida de cobranças por data de vencimento — além de o dropdown antigo não contemplar dias reais extras presentes na base (como `Dia 2`, `Dia 6`, `Dia 12` e `Dia 16`).
+* **Decisão:**
+  * **Helpers Compartilhados (`utils.ts`):**
+    * Criados `extractDiaVencimento(dataVencimento)` e `buildVencimentoDiasOptions(diasEncontrados)`, combinando os dias padrão (`5, 10, 15, 20, 25, 28, 30`) com todos os dias reais presentes nos registros, ordenados numericamente.
+  * **Filtro em `MensalidadesView.tsx`:**
+    * Adicionado o `<select>` de vencimentos ao lado dos botões de status, integrado via `useMemo` em combinação com busca textual e status, mantendo a ordenação alfabética A–Z.
+  * **Alinhamento em `AthleteList.tsx`:**
+    * Atualizado para utilizar `buildVencimentoDiasOptions`, exibindo também todos os dias reais cadastrados na base.
+* **Consequências Positivas:** Experiência de filtragem 100% simétrica entre *Atletas* e *Mensalidades & Cobranças*, sem omitir nenhum dia de vencimento real da assessoria.
+
+
 
 
 

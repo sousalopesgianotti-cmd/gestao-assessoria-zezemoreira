@@ -14,7 +14,14 @@ import {
   ExternalLink,
   DollarSign
 } from 'lucide-react';
-import { formatCurrency, formatPhone, formatCPF, formatDateTime, compareNamesAlphabetically } from '@/lib/utils';
+import { 
+  formatCurrency, 
+  formatPhone, 
+  formatCPF, 
+  formatDateTime, 
+  compareNamesAlphabetically,
+  buildVencimentoDiasOptions
+} from '@/lib/utils';
 import { AthleteModal } from './AthleteModal';
 import { AthleteImportModal } from './AthleteImportModal';
 import { AthleteCardModal } from './AthleteCardModal';
@@ -65,6 +72,11 @@ export function AthleteList({
     });
     return map;
   }, []);
+
+  // Dias de vencimento disponíveis dinamicamente (padrões + reais da base)
+  const diasDisponiveis = useMemo(() => {
+    return buildVencimentoDiasOptions(atletas.map(a => a.dia_vencimento));
+  }, [atletas]);
 
   // Filtragem e Ordenação Alfabética Estrita (A-Z)
   const filteredAtletas = useMemo(() => {
@@ -186,10 +198,11 @@ export function AthleteList({
           <select
             value={diaFilter}
             onChange={(e) => setDiaFilter(e.target.value)}
+            aria-label="Filtrar por dia de vencimento"
             className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl bg-white outline-none font-medium text-slate-700"
           >
             <option value="todos">Todos os Vencimentos</option>
-            {[5, 10, 15, 20, 25, 28, 30].map(dia => (
+            {diasDisponiveis.map(dia => (
               <option key={dia} value={String(dia)}>Vencimento Dia {dia}</option>
             ))}
           </select>

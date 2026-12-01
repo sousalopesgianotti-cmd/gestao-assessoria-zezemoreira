@@ -42,6 +42,34 @@ export function compareNamesAlphabetically(nameA?: string, nameB?: string): numb
   return a.localeCompare(b, 'pt-BR', { sensitivity: 'base' });
 }
 
+const DIAS_VENCIMENTO_PADRAO = [5, 10, 15, 20, 25, 28, 30];
+
+/**
+ * Extrai o dia numérico (1..31) de uma string de data YYYY-MM-DD (ou ISO).
+ */
+export function extractDiaVencimento(dataVencimento?: string): number | null {
+  if (!dataVencimento) return null;
+  const datePart = dataVencimento.split('T')[0];
+  const partes = datePart.split('-');
+  if (partes.length !== 3) return null;
+  const dia = parseInt(partes[2], 10);
+  return !isNaN(dia) && dia >= 1 && dia <= 31 ? dia : null;
+}
+
+/**
+ * Combina os dias padrão com quaisquer dias reais presentes nos registros,
+ * retornando a lista única ordenada numericamente.
+ */
+export function buildVencimentoDiasOptions(diasEncontrados: Array<number | null | undefined>): number[] {
+  const set = new Set<number>(DIAS_VENCIMENTO_PADRAO);
+  diasEncontrados.forEach((dia) => {
+    if (typeof dia === 'number' && !isNaN(dia) && dia >= 1 && dia <= 31) {
+      set.add(dia);
+    }
+  });
+  return Array.from(set).sort((a, b) => a - b);
+}
+
 export function formatPhone(phone: string): string {
   const clean = phone.replace(/\D/g, '');
   if (clean.length === 11) {
