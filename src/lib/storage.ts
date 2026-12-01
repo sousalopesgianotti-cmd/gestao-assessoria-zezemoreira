@@ -24,6 +24,7 @@ const STORAGE_KEYS = {
   ATLETAS: 'zeze_moreira_atletas_v3',
   MENSALIDADES: 'zeze_moreira_mensalidades_v3',
   DESPESAS: 'zeze_moreira_despesas_v3',
+  DESPESAS_EXCLUIDAS: 'zeze_moreira_despesas_excluidas_v1',
   DISPAROS: 'zeze_moreira_disparos_v3',
   WHATSAPP_STATUS: 'zeze_moreira_whatsapp_status_v3',
   MAX_MATRICULA: 'zeze_moreira_max_matricula_v3',
@@ -46,18 +47,23 @@ function getStorageItem<T>(key: string, defaultValue: T): T {
   }
 }
 
-function setStorageItem<T>(key: string, value: T): void {
-  if (typeof window === 'undefined') return;
+function setStorageItem<T>(key: string, value: T): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     const serialized = JSON.stringify(value);
     const existing = localStorage.getItem(key);
     if (existing === serialized) {
-      return; // Previne qualquer loop recursivo se o dado for idêntico
+      return true; // Previne qualquer loop recursivo se o dado for idêntico
     }
     localStorage.setItem(key, serialized);
     window.dispatchEvent(new Event('zeze_storage_updated'));
-  } catch (error) {
+    return true;
+  } catch (error: any) {
     console.error(`Erro ao salvar localStorage ${key}:`, error);
+    if (error?.name === 'QuotaExceededError' || error?.code === 22) {
+      alert('O espaço de armazenamento do navegador está cheio (provavelmente devido a anexos grandes). Tente enviar um comprovante menor (até 1MB) ou excluir anexos antigos.');
+    }
+    return false;
   }
 }
 
@@ -162,7 +168,24 @@ export const DataService = {
         alterou = true;
       }
       if (resDespesas.data && resDespesas.data.length > 0) {
-        const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(resDespesas.data);
+        const locais = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+        const excluidas = new Set(getStorageItem<string[]>(STORAGE_KEYS.DESPESAS_EXCLUIDAS, []));
+
+        // Merge Local-First: preserva despesas criadas/editadas localmente e ignora itens deletados
+        const mapa = new Map<string, Despesa>();
+        locais.forEach(d => {
+          if (!excluidas.has(d.id)) {
+            mapa.set(d.id, d);
+          }
+        });
+        resDespesas.data.forEach((d: any) => {
+          if (!excluidas.has(d.id) && !mapa.has(d.id)) {
+            mapa.set(d.id, d);
+          }
+        });
+
+        const merged = Array.from(mapa.values());
+        const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(merged);
         setStorageItem(STORAGE_KEYS.DESPESAS, despesasSanitizadas);
         alterou = true;
       }
@@ -722,12 +745,41 @@ export const DataService = {
       }
     }
 
-    setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
+    const salvouLocal = setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
+    if (!salvouLocal && updated.comprovante_url) {
+      // Fallback caso o arquivo base64 exceda a quota do navegador: tenta salvar os metadados essenciais
+      const semAnexoPesado = despesas.map(d =>
+        d.id === updated.id ? { ...d, comprovante_url: undefined } : d
+      );
+      setStorageItem(STORAGE_KEYS.DESPESAS, semAnexoPesado);
+    }
 
-    // Persistência em Nuvem (Supabase)
+    // Garante que o id salvo não conste na lista de exclusões
+    const excluidas = getStorageItem<string[]>(STORAGE_KEYS.DESPESAS_EXCLUIDAS, []);
+    if (excluidas.includes(updated.id)) {
+      setStorageItem(
+        STORAGE_KEYS.DESPESAS_EXCLUIDAS,
+        excluidas.filter(id => id !== updated.id)
+      );
+    }
+
+    // Persistência em Nuvem (Supabase) com fallback para compatibilidade de schema
     if (isSupabaseConfigured && supabase) {
-      supabase.from('despesas').upsert(updated).then(({ error }) => {
-        if (error) console.error('Erro ao salvar despesa no Supabase:', error);
+      const sbClient = supabase;
+      sbClient.from('despesas').upsert(updated).then(({ error }) => {
+        if (error) {
+          console.warn('Tentando fallback no upsert de despesa no Supabase:', error.message);
+          const { comprovante_nome: _omitted, ...semNome } = updated;
+          sbClient.from('despesas').upsert(semNome).then(({ error: err2 }) => {
+            if (err2) {
+              // Segundo fallback sem base64 caso ultrapasse o limite de payload
+              const { comprovante_url: _omittedUrl, ...dadosBasicos } = semNome;
+              sbClient.from('despesas').upsert(dadosBasicos).then(({ error: err3 }) => {
+                if (err3) console.error('Erro ao salvar despesa no Supabase:', err3);
+              });
+            }
+          });
+        }
       });
     }
 
@@ -739,6 +791,13 @@ export const DataService = {
     const { lista: todasDespesas } = sanitizarDespesasDuplicadas(rawList);
     const despesasFiltradas = todasDespesas.filter(d => d.id !== id);
     setStorageItem(STORAGE_KEYS.DESPESAS, despesasFiltradas);
+
+    // Registra o ID na lista de exclusões para evitar que a nuvem ressuscite o item
+    const excluidas = getStorageItem<string[]>(STORAGE_KEYS.DESPESAS_EXCLUIDAS, []);
+    if (!excluidas.includes(id)) {
+      excluidas.push(id);
+      setStorageItem(STORAGE_KEYS.DESPESAS_EXCLUIDAS, excluidas);
+    }
 
     // Persistência em Nuvem (Supabase)
     if (isSupabaseConfigured && supabase) {

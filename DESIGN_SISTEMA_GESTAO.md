@@ -446,6 +446,24 @@
   * **Abertura Inteligente no Ciclo Oficial (`page.tsx`):** Ao clicar em `Mensalidades & Cobrança` na barra lateral ou no Dashboard, a tela abre por padrão no ciclo oficial aberto (**Dezembro / 2026**). Caso o usuário utilize o seletor `← Anterior`, todos os 37 atletas aparecem faturados normalmente em Novembro/2026, eliminando 100% de telas em branco.
 * **Consequências Positivas:** Integridade cadastral e financeira em todos os meses consultados, visibilidade imediata de todos os atletas em qualquer período e liberdade para auditoria retroativa sem perda de dados.
 
+---
+
+### 25. Persistência Local-First de Despesas, Merge Blindado com Nuvem e Alinhamento de Data ao Ciclo em Tela (Decision D29)
+* **Data:** 30/11/2026
+* **Contexto:** Ao cadastrar novas despesas em produção, o lançamento aparecia momentaneamente na tela, mas desaparecia após recarregar a página (`F5`) ou navegar entre abas. Identificaram-se duas causas combinadas: (1) `sincronizarComSupabase()` disparava em toda troca de mês e sobrescrevia integralmente o `localStorage` com o retorno do Supabase — apagando registros locais cujo `upsert` havia falhado ou atrasado por incompatibilidade da coluna `comprovante_nome` ou payload de anexo em base64; (2) a data sugerida no modal utilizava sempre a data do relógio (`30/11/2026`), enviando lançamentos para Novembro enquanto o usuário gerenciava Dezembro.
+* **Decisão:**
+  * **Sincronização Local-First por Merge (`storage.ts`):**
+    * `sincronizarComSupabase()` deixa de substituir cegamente `STORAGE_KEYS.DESPESAS` e passa a realizar um merge preservando todos os registros locais prioritários, combinados com dados remotos inéditos.
+    * Adicionada chave de tombstone `STORAGE_KEYS.DESPESAS_EXCLUIDAS` para impedir que itens excluídos localmente sejam reintroduzidos pela nuvem.
+    * Adicionado fallback em cascata no `upsert` de despesas do Supabase (`sem comprovante_nome` -> `sem comprovante_url base64`) e alerta explícito para `QuotaExceededError` no `setStorageItem()`.
+  * **Isolamento da Sincronização Inicial (`page.tsx`):**
+    * `sincronizarComSupabase()` movido para `useEffect(..., [])` exclusivo de montagem inicial; `loadData(mesOverride, anoOverride)` atualizado para evitar closures desatualizadas.
+  * **Data Padrão Alinhada & Confirmação Visual (`DespesasView.tsx`):**
+    * Criado `getDefaultDateForMonth(mesSelecionado, anoSelecionado)` ao abrir o modal `Registrar Nova Despesa`, pré-preenchendo dentro do mês em exibição.
+    * Adicionado banner de confirmação visual após salvar despesa e bloqueio durante leitura de arquivo (`isReadingFile`).
+* **Consequências Positivas:** Persistência inabalável após `F5` ou troca de abas, proteção total contra perda silenciosa por erro de schema/payload na nuvem e lançamento direto no mês visualizado.
+
+
 
 
 

@@ -68,15 +68,18 @@ export default function Home() {
   const [atletaParaCardPosCadastro, setAtletaParaCardPosCadastro] = useState<Atleta | null>(null);
 
   // Recarrega todos os dados do DataService com ordenação alfabética estrita
-  const loadData = () => {
+  const loadData = (mesOverride?: number, anoOverride?: number) => {
+    const mesAlvo = mesOverride ?? mesSelecionado;
+    const anoAlvo = anoOverride ?? anoSelecionado;
+
     const pl = DataService.getPlanos();
     const atl = DataService.getAtletas().sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
     const tr = DataService.getTreinos();
-    const mens = DataService.getMensalidades(mesSelecionado, anoSelecionado).sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
-    const desp = DataService.getDespesas(mesSelecionado, anoSelecionado);
+    const mens = DataService.getMensalidades(mesAlvo, anoAlvo).sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
+    const desp = DataService.getDespesas(mesAlvo, anoAlvo);
     const disp = DataService.getDisparos();
     const wa = DataService.getWhatsAppStatus();
-    const res = DataService.getResumoMes(mesSelecionado, anoSelecionado);
+    const res = DataService.getResumoMes(mesAlvo, anoAlvo);
     const pix = DataService.getPixConfig();
 
     setPlanos(pl);
@@ -90,24 +93,28 @@ export default function Home() {
     setPixConfig(pix);
   };
 
+  // Sincroniza do Supabase apenas uma vez na carga inicial da aplicação
   useEffect(() => {
-    loadData();
-
-    // Sincroniza do Supabase na inicialização caso configurado
     DataService.sincronizarComSupabase().then(alterou => {
       if (alterou) {
         loadData();
       }
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    loadData(mesSelecionado, anoSelecionado);
 
     const handleStorageChange = () => {
-      loadData();
+      loadData(mesSelecionado, anoSelecionado);
     };
 
     window.addEventListener('zeze_storage_updated', handleStorageChange);
     return () => {
       window.removeEventListener('zeze_storage_updated', handleStorageChange);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mesSelecionado, anoSelecionado]);
 
   // Handlers Atletas
@@ -164,6 +171,7 @@ export default function Home() {
         if (!isNaN(mes) && !isNaN(ano) && (mes !== mesSelecionado || ano !== anoSelecionado)) {
           setMesSelecionado(mes);
           setAnoSelecionado(ano);
+          loadData(mes, ano);
           return;
         }
       }

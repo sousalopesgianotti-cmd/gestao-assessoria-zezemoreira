@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
-import { TrendingDown, Plus, Trash2, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download } from 'lucide-react';
+import { TrendingDown, Plus, Trash2, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2 } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { ConfirmExclusaoDespesaModal } from './ConfirmExclusaoDespesaModal';
 
@@ -34,16 +34,29 @@ export function DespesasView({
   onSaveDespesa,
   onDeleteDespesa,
 }: DespesasViewProps) {
+  const getDefaultDateForMonth = (mes: number, ano: number) => {
+    const hoje = new Date();
+    if (hoje.getFullYear() === ano && hoje.getMonth() + 1 === mes) {
+      const y = hoje.getFullYear();
+      const m = String(hoje.getMonth() + 1).padStart(2, '0');
+      const d = String(hoje.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+    return `${ano}-${String(mes).padStart(2, '0')}-01`;
+  };
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [descricao, setDescricao] = useState('');
   const [categoria, setCategoria] = useState<CategoriaDespesa>('Operacional');
   const [valor, setValor] = useState<number>(0);
-  const [dataDespesa, setDataDespesa] = useState(new Date().toISOString().split('T')[0]);
+  const [dataDespesa, setDataDespesa] = useState(() => getDefaultDateForMonth(mesSelecionado, anoSelecionado));
   const [comprovanteNome, setComprovanteNome] = useState('');
   const [comprovanteUrl, setComprovanteUrl] = useState('');
+  const [isReadingFile, setIsReadingFile] = useState(false);
   const [despesaParaComprovante, setDespesaParaComprovante] = useState<Despesa | null>(null);
   const [despesaParaExcluir, setDespesaParaExcluir] = useState<Despesa | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -70,6 +83,11 @@ export function DespesasView({
     }
   };
 
+  const openNewModal = () => {
+    setDataDespesa(getDefaultDateForMonth(mesSelecionado, anoSelecionado));
+    setIsModalOpen(true);
+  };
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -79,10 +97,16 @@ export function DespesasView({
       return;
     }
 
+    setIsReadingFile(true);
     setComprovanteNome(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       setComprovanteUrl(reader.result as string);
+      setIsReadingFile(false);
+    };
+    reader.onerror = () => {
+      setIsReadingFile(false);
+      alert('Não foi possível ler o arquivo selecionado.');
     };
     reader.readAsDataURL(file);
   };
@@ -92,6 +116,7 @@ export function DespesasView({
     e.stopPropagation();
     setComprovanteNome('');
     setComprovanteUrl('');
+    setIsReadingFile(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -101,9 +126,10 @@ export function DespesasView({
     setDescricao('');
     setValor(0);
     setCategoria('Operacional');
-    setDataDespesa(new Date().toISOString().split('T')[0]);
+    setDataDespesa(getDefaultDateForMonth(mesSelecionado, anoSelecionado));
     setComprovanteNome('');
     setComprovanteUrl('');
+    setIsReadingFile(false);
     setIsSubmitting(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -113,7 +139,7 @@ export function DespesasView({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || isReadingFile) return;
 
     if (!descricao.trim() || valor <= 0) {
       alert('Descrição e valor válido são obrigatórios.');
@@ -123,14 +149,24 @@ export function DespesasView({
     setIsSubmitting(true);
 
     try {
+      const descLimpa = descricao.trim();
+      const dataFinal = dataDespesa || getDefaultDateForMonth(mesSelecionado, anoSelecionado);
+
       onSaveDespesa({
-        descricao: descricao.trim(),
+        descricao: descLimpa,
         categoria,
         valor: Number(valor),
-        data_despesa: dataDespesa,
+        data_despesa: dataFinal,
         comprovante_url: comprovanteUrl || undefined,
         comprovante_nome: comprovanteNome || undefined,
       });
+
+      const partes = dataFinal.split('-');
+      const mesNome = partes.length === 3 ? mesesNomes[parseInt(partes[1], 10) - 1] : mesesNomes[mesSelecionado - 1];
+      const anoLabel = partes.length === 3 ? partes[0] : String(anoSelecionado);
+
+      setFeedbackMsg(`Despesa "${descLimpa}" salva em ${mesNome} / ${anoLabel} com sucesso!`);
+      setTimeout(() => setFeedbackMsg(null), 5000);
 
       resetForm();
     } finally {
@@ -183,7 +219,7 @@ export function DespesasView({
           </div>
 
           <button
-            onClick={() => setIsModalOpen(true)}
+            onClick={openNewModal}
             className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm flex items-center gap-2 transition-colors"
           >
             <Plus className="w-4 h-4" />
@@ -191,6 +227,23 @@ export function DespesasView({
           </button>
         </div>
       </div>
+
+      {/* Banner de Confirmação de Persistência */}
+      {feedbackMsg && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-3 rounded-xl flex items-center justify-between text-xs shadow-xs">
+          <div className="flex items-center gap-2 font-semibold">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{feedbackMsg}</span>
+          </div>
+          <button
+            onClick={() => setFeedbackMsg(null)}
+            className="text-emerald-700 hover:text-emerald-950 p-1"
+            aria-label="Fechar aviso"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Table of Expenses */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
@@ -397,9 +450,9 @@ export function DespesasView({
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || isReadingFile}
                   className={`px-5 py-2 text-xs font-semibold rounded-lg shadow-sm transition-all flex items-center gap-1.5 ${
-                    isSubmitting
+                    isSubmitting || isReadingFile
                       ? 'bg-slate-400 text-white cursor-not-allowed opacity-60'
                       : 'bg-slate-900 hover:bg-slate-800 text-white'
                   }`}
@@ -408,6 +461,11 @@ export function DespesasView({
                     <>
                       <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                       Salvando Despesa...
+                    </>
+                  ) : isReadingFile ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Carregando Anexo...
                     </>
                   ) : (
                     'Salvar Despesa'
