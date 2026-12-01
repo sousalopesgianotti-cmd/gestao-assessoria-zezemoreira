@@ -2,9 +2,10 @@
 
 import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
-import { TrendingDown, Plus, Trash2, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2 } from 'lucide-react';
+import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2 } from 'lucide-react';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { ConfirmExclusaoDespesaModal } from './ConfirmExclusaoDespesaModal';
+import { ConfirmAlteracaoValorModal } from './ConfirmAlteracaoValorModal';
 
 interface DespesasViewProps {
   despesas: Despesa[];
@@ -46,6 +47,11 @@ export function DespesasView({
   };
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [despesaEmEdicao, setDespesaEmEdicao] = useState<Despesa | null>(null);
+  const [edicaoPendenteConfirmacao, setEdicaoPendenteConfirmacao] = useState<{
+    payload: Omit<Despesa, 'id'> & { id?: string };
+    valorAnterior: number;
+  } | null>(null);
   const [descricao, setDescricao] = useState('');
   const [categoria, setCategoria] = useState<CategoriaDespesa>('Operacional');
   const [valor, setValor] = useState<number>(0);
@@ -84,7 +90,34 @@ export function DespesasView({
   };
 
   const openNewModal = () => {
+    setDespesaEmEdicao(null);
+    setEdicaoPendenteConfirmacao(null);
+    setDescricao('');
+    setValor(0);
+    setCategoria('Operacional');
     setDataDespesa(getDefaultDateForMonth(mesSelecionado, anoSelecionado));
+    setComprovanteNome('');
+    setComprovanteUrl('');
+    setIsReadingFile(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    setIsModalOpen(true);
+  };
+
+  const openEditModal = (d: Despesa) => {
+    setDespesaEmEdicao(d);
+    setEdicaoPendenteConfirmacao(null);
+    setDescricao(d.descricao);
+    setCategoria(d.categoria);
+    setValor(d.valor);
+    setDataDespesa(d.data_despesa);
+    setComprovanteUrl(d.comprovante_url || '');
+    setComprovanteNome(d.comprovante_nome || (d.comprovante_url ? 'Comprovante anexado' : ''));
+    setIsReadingFile(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
     setIsModalOpen(true);
   };
 
@@ -123,6 +156,8 @@ export function DespesasView({
   };
 
   const resetForm = () => {
+    setDespesaEmEdicao(null);
+    setEdicaoPendenteConfirmacao(null);
     setDescricao('');
     setValor(0);
     setCategoria('Operacional');
@@ -137,6 +172,26 @@ export function DespesasView({
     setIsModalOpen(false);
   };
 
+  const executarSalvamento = (payload: Omit<Despesa, 'id'> & { id?: string }) => {
+    setIsSubmitting(true);
+
+    try {
+      onSaveDespesa(payload);
+
+      const partes = payload.data_despesa.split('-');
+      const mesNome = partes.length === 3 ? mesesNomes[parseInt(partes[1], 10) - 1] : mesesNomes[mesSelecionado - 1];
+      const anoLabel = partes.length === 3 ? partes[0] : String(anoSelecionado);
+
+      const acaoTexto = payload.id ? 'atualizada' : 'salva';
+      setFeedbackMsg(`Despesa "${payload.descricao}" ${acaoTexto} em ${mesNome} / ${anoLabel} com sucesso!`);
+      setTimeout(() => setFeedbackMsg(null), 5000);
+
+      resetForm();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting || isReadingFile) return;
@@ -146,32 +201,34 @@ export function DespesasView({
       return;
     }
 
-    setIsSubmitting(true);
+    const descLimpa = descricao.trim();
+    const dataFinal = dataDespesa || getDefaultDateForMonth(mesSelecionado, anoSelecionado);
+    const valorNovo = Number(valor);
 
-    try {
-      const descLimpa = descricao.trim();
-      const dataFinal = dataDespesa || getDefaultDateForMonth(mesSelecionado, anoSelecionado);
+    const payload: Omit<Despesa, 'id'> & { id?: string } = {
+      ...(despesaEmEdicao ? { id: despesaEmEdicao.id, created_at: despesaEmEdicao.created_at } : {}),
+      descricao: descLimpa,
+      categoria,
+      valor: valorNovo,
+      data_despesa: dataFinal,
+      comprovante_url: comprovanteUrl || undefined,
+      comprovante_nome: comprovanteNome || undefined,
+    };
 
-      onSaveDespesa({
-        descricao: descLimpa,
-        categoria,
-        valor: Number(valor),
-        data_despesa: dataFinal,
-        comprovante_url: comprovanteUrl || undefined,
-        comprovante_nome: comprovanteNome || undefined,
-      });
-
-      const partes = dataFinal.split('-');
-      const mesNome = partes.length === 3 ? mesesNomes[parseInt(partes[1], 10) - 1] : mesesNomes[mesSelecionado - 1];
-      const anoLabel = partes.length === 3 ? partes[0] : String(anoSelecionado);
-
-      setFeedbackMsg(`Despesa "${descLimpa}" salva em ${mesNome} / ${anoLabel} com sucesso!`);
-      setTimeout(() => setFeedbackMsg(null), 5000);
-
-      resetForm();
-    } finally {
-      setIsSubmitting(false);
+    // Regra de negócio: apenas solicita confirmação caso o valor financeiro seja alterado
+    if (despesaEmEdicao) {
+      const valorAntigoCentavos = Math.round(Number(despesaEmEdicao.valor) * 100);
+      const valorNovoCentavos = Math.round(valorNovo * 100);
+      if (valorAntigoCentavos !== valorNovoCentavos) {
+        setEdicaoPendenteConfirmacao({
+          payload,
+          valorAnterior: Number(despesaEmEdicao.valor),
+        });
+        return;
+      }
     }
+
+    executarSalvamento(payload);
   };
 
   return (
@@ -295,13 +352,22 @@ export function DespesasView({
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => setDespesaParaExcluir(d)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                        title="Excluir Gasto"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => openEditModal(d)}
+                          className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                          title="Editar Gasto"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => setDespesaParaExcluir(d)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          title="Excluir Gasto"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -311,12 +377,14 @@ export function DespesasView({
         </div>
       </div>
 
-      {/* Modal Nova Despesa */}
+      {/* Modal Nova / Editar Despesa */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full border border-slate-100 overflow-hidden">
             <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
-              <h2 className="font-bold text-sm">Registrar Nova Despesa</h2>
+              <h2 className="font-bold text-sm">
+                {despesaEmEdicao ? 'Editar Despesa' : 'Registrar Nova Despesa'}
+              </h2>
               <button onClick={resetForm} className="text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
               </button>
@@ -468,7 +536,7 @@ export function DespesasView({
                       Carregando Anexo...
                     </>
                   ) : (
-                    'Salvar Despesa'
+                    despesaEmEdicao ? 'Salvar Alterações' : 'Salvar Despesa'
                   )}
                 </button>
               </div>
@@ -567,6 +635,22 @@ export function DespesasView({
         onConfirm={() => {
           if (despesaParaExcluir) {
             onDeleteDespesa(despesaParaExcluir.id);
+          }
+        }}
+      />
+
+      {/* Modal de Confirmação Exclusiva para Alteração de Valor */}
+      <ConfirmAlteracaoValorModal
+        isOpen={Boolean(edicaoPendenteConfirmacao)}
+        descricao={edicaoPendenteConfirmacao?.payload.descricao || ''}
+        valorAnterior={edicaoPendenteConfirmacao?.valorAnterior || 0}
+        valorNovo={edicaoPendenteConfirmacao?.payload.valor || 0}
+        onClose={() => setEdicaoPendenteConfirmacao(null)}
+        onConfirm={() => {
+          if (edicaoPendenteConfirmacao) {
+            const { payload } = edicaoPendenteConfirmacao;
+            setEdicaoPendenteConfirmacao(null);
+            executarSalvamento(payload);
           }
         }}
       />

@@ -752,8 +752,12 @@ export const DataService = {
     let updated: Despesa;
 
     if (despesa.id) {
-      updated = { ...despesa } as Despesa;
       const index = despesas.findIndex(d => d.id === despesa.id);
+      const existente = index >= 0 ? despesas[index] : undefined;
+      updated = {
+        ...despesa,
+        created_at: despesa.created_at || existente?.created_at || new Date().toISOString(),
+      } as Despesa;
       if (index >= 0) despesas[index] = updated;
       else despesas.unshift(updated);
     } else {

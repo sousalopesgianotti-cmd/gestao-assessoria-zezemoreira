@@ -509,6 +509,22 @@
     * Atualizado para utilizar `buildVencimentoDiasOptions`, exibindo também todos os dias reais cadastrados na base.
 * **Consequências Positivas:** Experiência de filtragem 100% simétrica entre *Atletas* e *Mensalidades & Cobranças*, sem omitir nenhum dia de vencimento real da assessoria.
 
+---
+
+### 29. Edição Completa de Despesas com Confirmação Exclusiva para Alteração de Valor (Decision D33)
+* **Data:** 01/12/2026
+* **Contexto:** Na tela `Despesas & Gastos`, cada linha possuía apenas a ação de exclusão (`[🗑️]`), impossibilitando editar gastos já lançados (ex.: corrigir valor ou anexar posteriormente o comprovante em uma despesa criada sem anexo). Era necessário permitir edição completa, exigindo confirmação de segurança apenas quando o valor financeiro da despesa fosse alterado, enquanto subir ou trocar comprovantes deveria salvar diretamente sem confirmação extra.
+* **Decisão:**
+  * **Botão de Edição & Modal Unificado (`DespesasView.tsx`):**
+    * Adicionado o ícone **`[✏️]`** (*"Editar Gasto"*) na coluna `Ação` de cada despesa ao lado da lixeira.
+    * O modal de despesa passou a operar em modo criação (`Registrar Nova Despesa`) e edição (`Editar Despesa`), pré-carregando todos os dados e comprovante existentes.
+  * **Confirmação Condicional de Alteração de Valor (`ConfirmAlteracaoValorModal.tsx`):**
+    * Implementado modal dedicado em destaque âmbar exibindo descrição, comparativo visual **Valor Anterior → Novo Valor**, diferença financeira e botões **`[Voltar e Revisar]`** / **`[Confirmar Alteração de Valor]`**.
+    * Comparação em centavos (`Math.round(v * 100)`): se apenas comprovante, descrição, categoria ou data forem alterados (mantendo o mesmo valor), salva imediatamente sem popup de confirmação.
+  * **Preservação na Camada de Dados (`storage.ts`):** `saveDespesa()` preserva `created_at` original ao atualizar uma despesa existente por `id`.
+* **Consequências Positivas:** Agilidade total para anexar comprovantes posteriormente e proteção financeira rigorosa contra alterações acidentais de valor que afetam o Resultado Líquido.
+
+
 
 
 
