@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Mensalidade, Atleta } from '@/types';
 import { 
   CreditCard, 
@@ -14,7 +14,9 @@ import {
   Search,
   Send,
   Eye,
-  RotateCcw
+  RotateCcw,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 import { 
   formatCurrency, 
@@ -28,6 +30,7 @@ import {
 } from '@/lib/utils';
 import { BaixaModal } from './BaixaModal';
 import { ComprovanteModal } from './ComprovanteModal';
+import { CobrancaLoteModal } from './CobrancaLoteModal';
 import { PixConfig } from '@/types';
 
 interface MensalidadesViewProps {
@@ -58,9 +61,15 @@ export function MensalidadesView({
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | 'pago' | 'pendente' | 'atrasado'>('todos');
   const [diaFilter, setDiaFilter] = useState<string>('todos');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isLoteModalOpen, setIsLoteModalOpen] = useState(false);
   
   const [mensalidadeParaBaixa, setMensalidadeParaBaixa] = useState<Mensalidade | null>(null);
   const [mensalidadeParaComprovante, setMensalidadeParaComprovante] = useState<Mensalidade | null>(null);
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [mesSelecionado, anoSelecionado]);
 
   const mesesNomes = [
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -92,6 +101,44 @@ export function MensalidadesView({
       })
       .sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
   }, [mensalidades, searchTerm, statusFilter, diaFilter]);
+
+  const elegiveisVisiveis = useMemo(() => {
+    return filteredMensalidades.filter(
+      (m) => m.status !== 'pago' && Boolean(m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '')
+    );
+  }, [filteredMensalidades]);
+
+  const todosElegiveisSelecionados =
+    elegiveisVisiveis.length > 0 && elegiveisVisiveis.every((m) => selectedIds.has(m.id));
+
+  const mensalidadesSelecionadasList = useMemo(() => {
+    return mensalidades
+      .filter((m) => selectedIds.has(m.id) && m.status !== 'pago')
+      .sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
+  }, [mensalidades, selectedIds]);
+
+  const valorTotalSelecionado = mensalidadesSelecionadasList.reduce((acc, m) => acc + m.valor, 0);
+
+  const toggleSelecao = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelecionarTodos = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (todosElegiveisSelecionados) {
+        elegiveisVisiveis.forEach((m) => next.delete(m.id));
+      } else {
+        elegiveisVisiveis.forEach((m) => next.add(m.id));
+      }
+      return next;
+    });
+  };
 
   const isInicioOficial = anoSelecionado === 2026 && mesSelecionado === 12;
 
@@ -273,12 +320,69 @@ export function MensalidadesView({
         </div>
       </div>
 
+      {/* Barra Contextual de Seleção Múltipla para Envio em Lote */}
+      {mensalidadesSelecionadasList.length > 0 && (
+        <div className="bg-emerald-900 text-white rounded-2xl px-5 py-3.5 shadow-md border border-emerald-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-emerald-700/70 rounded-xl">
+              <CheckSquare className="w-4 h-4 text-emerald-200" />
+            </div>
+            <div>
+              <p className="text-xs font-bold">
+                {mensalidadesSelecionadasList.length} atleta(s) selecionado(s) para cobrança
+              </p>
+              <p className="text-[11px] text-emerald-200">
+                Total selecionado: <strong>{formatCurrency(valorTotalSelecionado)}</strong> • Mensagens personalizadas individualmente
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="px-3 py-1.5 text-xs font-semibold text-emerald-100 hover:text-white hover:bg-emerald-800 rounded-xl transition-colors"
+            >
+              Limpar Seleção
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsLoteModalOpen(true)}
+              className="px-4 py-2 text-xs font-bold text-slate-900 bg-white hover:bg-emerald-50 rounded-xl shadow-sm flex items-center gap-1.5 transition-colors"
+            >
+              <Send className="w-3.5 h-3.5 text-emerald-700" />
+              Enviar Cobranças ({mensalidadesSelecionadasList.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Table of Monthly Records */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                <th className="py-3 pl-4 pr-2 w-10">
+                  <button
+                    type="button"
+                    onClick={toggleSelecionarTodos}
+                    disabled={elegiveisVisiveis.length === 0}
+                    title={
+                      todosElegiveisSelecionados
+                        ? 'Desmarcar todos visíveis'
+                        : 'Selecionar todos pendentes/atrasados visíveis'
+                    }
+                    className="p-1 text-slate-500 hover:text-emerald-700 disabled:opacity-40 transition-colors"
+                    aria-label="Selecionar todos atletas elegíveis"
+                  >
+                    {todosElegiveisSelecionados ? (
+                      <CheckSquare className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Square className="w-4 h-4" />
+                    )}
+                  </button>
+                </th>
                 <th className="py-3 px-4">Atleta</th>
                 <th className="py-3 px-4">Vencimento</th>
                 <th className="py-3 px-4">Valor</th>
@@ -290,14 +394,44 @@ export function MensalidadesView({
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
               {filteredMensalidades.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-10 text-slate-400">
+                  <td colSpan={7} className="text-center py-10 text-slate-400">
                     Nenhuma mensalidade encontrada para o mês selecionado.
                   </td>
                 </tr>
               ) : (
                 filteredMensalidades.map((m) => {
+                  const isElegivel = m.status !== 'pago' && Boolean(m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '');
+                  const isSelected = selectedIds.has(m.id);
+
                   return (
-                    <tr key={m.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr
+                      key={m.id}
+                      className={`transition-colors ${
+                        isSelected ? 'bg-emerald-50/60 hover:bg-emerald-50' : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      {/* Checkbox Seleção */}
+                      <td className="py-3.5 pl-4 pr-2 w-10">
+                        {isElegivel ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleSelecao(m.id)}
+                            title={isSelected ? 'Desmarcar atleta' : 'Selecionar atleta para cobrança em lote'}
+                            className="p-1 text-slate-400 hover:text-emerald-700 transition-colors"
+                            aria-label={`Selecionar ${m.atleta_nome}`}
+                          >
+                            {isSelected ? (
+                              <CheckSquare className="w-4 h-4 text-emerald-600" />
+                            ) : (
+                              <Square className="w-4 h-4" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="inline-block p-1 text-slate-200" title="Mensalidade já paga ou sem WhatsApp">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                          </span>
+                        )}
+                      </td>
                       {/* Atleta Info */}
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-slate-900">{m.atleta_nome}</div>
@@ -429,6 +563,14 @@ export function MensalidadesView({
         isOpen={Boolean(mensalidadeParaComprovante)}
         onClose={() => setMensalidadeParaComprovante(null)}
         mensalidade={mensalidadeParaComprovante}
+      />
+
+      <CobrancaLoteModal
+        isOpen={isLoteModalOpen}
+        onClose={() => setIsLoteModalOpen(false)}
+        mensalidadesSelecionadas={mensalidadesSelecionadasList}
+        pixConfig={pixConfig}
+        onDisparoExecutado={(m, tipo) => onDispararWhatsApp(m, tipo)}
       />
     </div>
   );

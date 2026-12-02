@@ -540,6 +540,22 @@
   * **Integração Unificada (`MensalidadesView.tsx`, `ReguaConfirmModal.tsx`, `WhatsAppView.tsx`):** Disparo direto, régua em lote e preview de templates passam a utilizar os helpers centralizados.
 * **Consequências Positivas:** Comunicação clara, precisa e contextualizada em todos os canais de cobrança sem risco de informar `"hoje"` em datas futuras ou passadas.
 
+---
+
+### 31. Seleção Múltipla na Lista de Mensalidades e Fila Assistida de Cobrança em Lote (Decision D35)
+* **Data:** 02/12/2026
+* **Contexto:** Após filtrar atletas na tela `Mensalidades & Cobranças` (ex.: `Pendente` + `Vencimento Dia 5`), o administrador precisava clicar em `Cobrar` individualmente linha por linha para disparar cobranças. Como navegadores modernos bloqueiam múltiplas janelas simultâneas `window.open` em loop e o WhatsApp Web exige confirmação manual em cada conversa, era necessária uma experiência de seleção múltipla com fila assistida mantendo a mensagem específica de cada atleta.
+* **Decisão:**
+  * **Seleção Múltipla Contextual (`MensalidadesView.tsx`):**
+    * Adicionada coluna de checkbox à esquerda da tabela, com botão mestre no cabeçalho (*Selecionar Todos Elegíveis Filtrados* — apenas mensalidades não pagas com WhatsApp válido).
+    * Barra contextual verde exibida acima da tabela quando há `>= 1` selecionado, mostrando quantidade, soma em R$, `[Limpar Seleção]` e `[Enviar Cobranças (X)]`.
+  * **Modal de Fila Assistida (`CobrancaLoteModal.tsx`):**
+    * Exibe barra de progresso (`X de Y enviados`) e lista de todos os atletas selecionados com suas mensagens individuais geradas por `resolverTipoCobranca()` + `buildWhatsAppMessage()` (Decisão D34).
+    * Inclui prévia expansível por atleta, botão **`[Copiar]`**, botão **`[Enviar WhatsApp]`** por linha, botão sequencial sem bloqueio de pop-up **`[Enviar Próximo no WhatsApp →]`** e botão **`[Abrir Todos Simultaneamente]`** com detecção e alerta explícito de bloqueio de pop-up.
+    * Todo disparo executado na fila registra automaticamente no Histórico de Disparos (`onDispararWhatsApp`).
+* **Consequências Positivas:** Redução drástica no tempo de cobrança para grupos filtrados (por vencimento ou status), garantindo mensagens individuais exatas e 100% imune a bloqueios silenciosos de pop-up.
+
+
 
 
 
