@@ -524,6 +524,23 @@
   * **Preservação na Camada de Dados (`storage.ts`):** `saveDespesa()` preserva `created_at` original ao atualizar uma despesa existente por `id`.
 * **Consequências Positivas:** Agilidade total para anexar comprovantes posteriormente e proteção financeira rigorosa contra alterações acidentais de valor que afetam o Resultado Líquido.
 
+---
+
+### 30. Inteligência Dinâmica de Prazo nas Mensagens de Cobrança WhatsApp (Decision D34)
+* **Data:** 02/12/2026
+* **Contexto:** Ao acionar o botão `Cobrar` em uma mensalidade `pendente` cujo vencimento ainda era futuro (ex.: vencimento em `05/12/2026` sendo cobrado em `02/12/2026`), o sistema utilizava o template `'dia_vencimento'` com texto fixo contendo `*hoje (05/12/2026)*`, gerando confusão para o atleta. Da mesma forma, `'prevencao_3d'` utilizava o texto estático `"vence em 3 dias"`.
+* **Decisão:**
+  * **Motor Único de Prazo (`utils.ts`):**
+    * Criados `getDiferencaDiasVencimento(dataVencimento, dataRef)` e `resolverTipoCobranca(mensalidade)`, comparando estritamente a data local de envio (`00:00:00`) com a data de vencimento.
+    * `buildWhatsAppMessage()` aplica blindagem dupla na montagem do texto:
+      * **`diffDias === 0`:** insere `*hoje (DD/MM/AAAA)*` apenas quando o vencimento é exatamente na data atual do envio.
+      * **`diffDias === 1`:** informa `amanhã (*DD/MM/AAAA*)`.
+      * **`diffDias > 1`:** informa dinamicamente `vence em X dias (*DD/MM/AAAA*)` (ou `no dia *DD/MM/AAAA*`), eliminando completamente a palavra `"hoje"`.
+      * **`diffDias < 0`:** adota o texto educado de pendência vencida (`atraso_2d`).
+  * **Integração Unificada (`MensalidadesView.tsx`, `ReguaConfirmModal.tsx`, `WhatsAppView.tsx`):** Disparo direto, régua em lote e preview de templates passam a utilizar os helpers centralizados.
+* **Consequências Positivas:** Comunicação clara, precisa e contextualizada em todos os canais de cobrança sem risco de informar `"hoje"` em datas futuras ou passadas.
+
+
 
 
 

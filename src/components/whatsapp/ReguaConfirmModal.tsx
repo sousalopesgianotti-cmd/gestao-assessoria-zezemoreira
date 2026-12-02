@@ -15,7 +15,14 @@ import {
   Filter,
   Users
 } from 'lucide-react';
-import { formatCurrency, formatDate, formatPhone, calcularItensVarreduraRegua } from '@/lib/utils';
+import {
+  formatCurrency,
+  formatDate,
+  formatPhone,
+  calcularItensVarreduraRegua,
+  getDiferencaDiasVencimento,
+  resolverTipoCobranca
+} from '@/lib/utils';
 
 interface ReguaConfirmModalProps {
   isOpen: boolean;
@@ -42,27 +49,18 @@ export function ReguaConfirmModal({
 
   // Calcula todos os pendentes do mês
   const itensTodosPendentes = useMemo(() => {
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-
     return mensalidadesDoMes
       .filter(m => m.status !== 'pago' && m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '')
       .map(m => {
-        const [anoStr, mesStr, diaStr] = m.data_vencimento.split('T')[0].split('-');
-        const venc = new Date(Number(anoStr), Number(mesStr) - 1, Number(diaStr));
-        const diffMs = venc.getTime() - hoje.getTime();
-        const diffDias = Math.round(diffMs / (1000 * 60 * 60 * 24));
-
-        let tipoDisparo: 'prevencao_3d' | 'dia_vencimento' | 'atraso_2d' = 'prevencao_3d';
+        const diffDias = getDiferencaDiasVencimento(m.data_vencimento) ?? 0;
+        const tipoDisparo = resolverTipoCobranca(m);
         let categoriaPrazo: 'atrasado' | 'hoje' | 'a_vencer' = 'a_vencer';
         let descricaoPrazo = `Vence em ${diffDias} dias`;
 
         if (diffDias < 0) {
-          tipoDisparo = 'atraso_2d';
           categoriaPrazo = 'atrasado';
           descricaoPrazo = diffDias === -1 ? 'Venceu ontem' : `Atrasado há ${Math.abs(diffDias)} dias`;
         } else if (diffDias === 0) {
-          tipoDisparo = 'dia_vencimento';
           categoriaPrazo = 'hoje';
           descricaoPrazo = 'Vence Hoje';
         } else if (diffDias === 1) {

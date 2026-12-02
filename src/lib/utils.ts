@@ -105,6 +105,48 @@ export function sortearFraseAguasAbertas(fraseAtual?: string): string {
   return disponiveis[index] || FRASES_MOTIVACIONAIS_AGUAS_ABERTAS[0];
 }
 
+/**
+ * Calcula a diferença em dias corridos locais entre a data atual (00:00) e a data de vencimento.
+ * 0 = vence hoje, > 0 = vence no futuro, < 0 = já venceu.
+ */
+export function getDiferencaDiasVencimento(
+  dataVencimento?: string,
+  dataReferencia: Date = new Date()
+): number | null {
+  if (!dataVencimento) return null;
+  const [anoStr, mesStr, diaStr] = dataVencimento.split('T')[0].split('-');
+  if (!anoStr || !mesStr || !diaStr) return null;
+  const ano = Number(anoStr);
+  const mes = Number(mesStr);
+  const dia = Number(diaStr);
+  if (isNaN(ano) || isNaN(mes) || isNaN(dia)) return null;
+
+  const hoje = new Date(
+    dataReferencia.getFullYear(),
+    dataReferencia.getMonth(),
+    dataReferencia.getDate()
+  );
+  const vencimento = new Date(ano, mes - 1, dia);
+  return Math.round((vencimento.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Seleciona automaticamente o tipo de lembrete adequado conforme status e distância da data de vencimento.
+ */
+export function resolverTipoCobranca(
+  mensalidade: Pick<Mensalidade, 'status' | 'data_vencimento'>,
+  dataReferencia: Date = new Date()
+): 'prevencao_3d' | 'dia_vencimento' | 'atraso_2d' {
+  const diffDias = getDiferencaDiasVencimento(mensalidade.data_vencimento, dataReferencia);
+  if (mensalidade.status === 'atrasado' || (diffDias !== null && diffDias < 0)) {
+    return 'atraso_2d';
+  }
+  if (diffDias === 0) {
+    return 'dia_vencimento';
+  }
+  return 'prevencao_3d';
+}
+
 export function buildWhatsAppMessage(
   tipo: 'prevencao_3d' | 'dia_vencimento' | 'atraso_2d' | 'recibo',
   dados: {
@@ -113,6 +155,7 @@ export function buildWhatsAppMessage(
     dataVencimento: string;
     chavePix?: string;
     pixConfig?: PixConfig;
+    dataReferencia?: Date;
   }
 ): string {
   const pixTexto = dados.pixConfig
@@ -121,16 +164,39 @@ export function buildWhatsAppMessage(
 
   const valorFormatado = formatCurrency(dados.valor);
   const dataFormatada = formatDate(dados.dataVencimento);
+  const diffDias = getDiferencaDiasVencimento(dados.dataVencimento, dados.dataReferencia);
+
+  const msgAtraso = `Olá, ${dados.nomeAtleta}! Esperamos que esteja tudo bem. 🤝\n\nNotamos em nosso sistema que a mensalidade com vencimento em *${dataFormatada}* (*${valorFormatado}*) ainda consta como pendente.\n\n${pixTexto}\n\nSe já efetuou o pagamento, nos envie o comprovante para regularizarmos. Qualquer dúvida estamos à disposição!`;
+  const msgVenceHoje = `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️\n\nLembramos que *hoje (${dataFormatada})* é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
 
   switch (tipo) {
-    case 'prevencao_3d':
-      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️🏊‍♂️\n\nPassando para lembrar que sua mensalidade da *${NOME_ASSESSORIA}* vence em 3 dias (*${dataFormatada}*), no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nCaso já tenha efetuado o pagamento, por favor desconsidere este lembrete. Bons treinos!`;
+    case 'prevencao_3d': {
+      if (diffDias === 0) return msgVenceHoje;
+      if (diffDias !== null && diffDias < 0) return msgAtraso;
 
-    case 'dia_vencimento':
-      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️\n\nLembramos que *hoje (${dataFormatada})* é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
+      const prazoTexto =
+        diffDias === 1
+          ? `vence *amanhã (${dataFormatada})*`
+          : diffDias !== null && diffDias > 1
+            ? `vence em ${diffDias} dias (*${dataFormatada}*)`
+            : `tem vencimento no dia *${dataFormatada}*`;
+
+      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️🏊‍♂️\n\nPassando para lembrar que sua mensalidade da *${NOME_ASSESSORIA}* ${prazoTexto}, no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nCaso já tenha efetuado o pagamento, por favor desconsidere este lembrete. Bons treinos!`;
+    }
+
+    case 'dia_vencimento': {
+      // A palavra "hoje" só pode ser inserida se a data do vencimento for exatamente hoje (diffDias === 0)
+      if (diffDias === 0) return msgVenceHoje;
+      if (diffDias !== null && diffDias < 0) return msgAtraso;
+
+      const referenciaData =
+        diffDias === 1 ? `*amanhã (${dataFormatada})*` : `no dia *${dataFormatada}*`;
+
+      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️\n\nLembramos que ${referenciaData} é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
+    }
 
     case 'atraso_2d':
-      return `Olá, ${dados.nomeAtleta}! Esperamos que esteja tudo bem. 🤝\n\nNotamos em nosso sistema que a mensalidade com vencimento em *${dataFormatada}* (*${valorFormatado}*) ainda consta como pendente.\n\n${pixTexto}\n\nSe já efetuou o pagamento, nos envie o comprovante para regularizarmos. Qualquer dúvida estamos à disposição!`;
+      return msgAtraso;
 
     case 'recibo':
       return `Olá, ${dados.nomeAtleta}! ✅\n\nConfirmamos o recebimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*. O comprovante foi anexado ao seu histórico.\n\nMuito obrigado e ótimos treinos! 🚀`;
@@ -147,24 +213,14 @@ export function calcularItensVarreduraRegua(
   mensalidades: Mensalidade[],
   dataReferencia: Date = new Date()
 ): ItemVarredura[] {
-  const hoje = new Date(
-    dataReferencia.getFullYear(),
-    dataReferencia.getMonth(),
-    dataReferencia.getDate()
-  );
-
   const elegiveis: ItemVarredura[] = [];
 
   for (const m of mensalidades) {
     if (m.status === 'pago') continue;
     if (!m.atleta_whatsapp || m.atleta_whatsapp.trim() === '') continue;
 
-    const [anoStr, mesStr, diaStr] = m.data_vencimento.split('T')[0].split('-');
-    if (!anoStr || !mesStr || !diaStr) continue;
-
-    const vencimento = new Date(Number(anoStr), Number(mesStr) - 1, Number(diaStr));
-    const diffMs = vencimento.getTime() - hoje.getTime();
-    const diffDias = Math.round(diffMs / (1000 * 60 * 60 * 24));
+    const diffDias = getDiferencaDiasVencimento(m.data_vencimento, dataReferencia);
+    if (diffDias === null) continue;
 
     if (diffDias < 0) {
       const diasAtraso = Math.abs(diffDias);

@@ -23,7 +23,8 @@ import {
   buildWhatsAppMessage, 
   compareNamesAlphabetically,
   extractDiaVencimento,
-  buildVencimentoDiasOptions
+  buildVencimentoDiasOptions,
+  resolverTipoCobranca
 } from '@/lib/utils';
 import { BaixaModal } from './BaixaModal';
 import { ComprovanteModal } from './ComprovanteModal';
@@ -114,8 +115,8 @@ export function MensalidadesView({
   };
 
   const dispararMensagemDireta = (m: Mensalidade) => {
-    const tipo = m.status === 'atrasado' ? 'atraso_2d' : 'dia_vencimento';
-    const msg = buildWhatsAppMessage(tipo as any, {
+    const tipo = resolverTipoCobranca(m);
+    const msg = buildWhatsAppMessage(tipo, {
       nomeAtleta: m.atleta_nome || 'Atleta',
       valor: m.valor,
       dataVencimento: m.data_vencimento,

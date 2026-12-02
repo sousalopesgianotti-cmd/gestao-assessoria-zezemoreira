@@ -47,10 +47,20 @@ export function WhatsAppView({
   const [isExecuting, setIsExecuting] = useState(false);
   const [showQrCodeModal, setShowQrCodeModal] = useState(false);
 
+  const previewDate = (() => {
+    const d = new Date();
+    if (selectedTemplate === 'prevencao_3d') d.setDate(d.getDate() + 3);
+    else if (selectedTemplate === 'atraso_2d') d.setDate(d.getDate() - 2);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  })();
+
   const previewMessage = buildWhatsAppMessage(selectedTemplate, {
     nomeAtleta: 'Carlos Eduardo Silveira',
     valor: 140.00,
-    dataVencimento: '2026-12-10',
+    dataVencimento: previewDate,
     pixConfig: pixConfig,
   });
 
