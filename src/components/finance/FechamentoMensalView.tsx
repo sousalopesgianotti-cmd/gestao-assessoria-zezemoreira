@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatDate } from '@/lib/utils';
 import { usePrivacy } from '@/context/PrivacyContext';
+import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
 
 interface FechamentoMensalViewProps {
   resumo: ResumoFinanceiroMes;
@@ -89,6 +90,8 @@ export function FechamentoMensalView({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap print:hidden">
+          <PrivacyToggleButton />
+
           <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-700">
             <button
               onClick={handlePrevMes}

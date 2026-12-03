@@ -32,6 +32,7 @@ import { BaixaModal } from './BaixaModal';
 import { ComprovanteModal } from './ComprovanteModal';
 import { CobrancaLoteModal } from './CobrancaLoteModal';
 import { PixConfig } from '@/types';
+import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
 
 interface MensalidadesViewProps {
   mensalidades: Mensalidade[];
@@ -203,6 +204,8 @@ export function MensalidadesView({
 
         {/* Mes Navigation & Sync */}
         <div className="flex items-center gap-2 flex-wrap">
+          <PrivacyToggleButton />
+
           <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-700">
             <button
               onClick={handlePrevMes}

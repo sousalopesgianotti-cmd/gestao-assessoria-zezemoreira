@@ -21,6 +21,7 @@ import {
   buildVencimentoDiasOptions
 } from '@/lib/utils';
 import { usePrivacy } from '@/context/PrivacyContext';
+import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
 import { AthleteModal } from './AthleteModal';
 import { AthleteImportModal } from './AthleteImportModal';
 import { AthleteCardModal } from './AthleteCardModal';
@@ -145,6 +146,8 @@ export function AthleteList({
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2.5 flex-wrap">
+          <PrivacyToggleButton />
+
           <button
             onClick={() => setIsReportModalOpen(true)}
             className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-2"

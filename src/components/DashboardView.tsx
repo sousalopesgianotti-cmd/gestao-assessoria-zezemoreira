@@ -14,14 +14,13 @@ import {
   MessageSquare, 
   UserPlus, 
   Plus, 
-  ExternalLink,
-  Eye,
-  EyeOff
+  ExternalLink
 } from 'lucide-react';
 import { formatDate, buildWhatsAppMessage } from '@/lib/utils';
 import { TabType } from './Sidebar';
 import { PixConfig } from '@/types';
 import { usePrivacy } from '@/context/PrivacyContext';
+import { PrivacyToggleButton } from './PrivacyToggleButton';
 
 interface DashboardViewProps {
   atletas: Atleta[];
@@ -42,7 +41,7 @@ export function DashboardView({
   setActiveTab,
   onDarBaixaRapida,
 }: DashboardViewProps) {
-  const { ocultarValores, toggleOcultarValores, displayCurrency } = usePrivacy();
+  const { ocultarValores, displayCurrency } = usePrivacy();
   const atletasAtivos = atletas.filter(a => a.status === 'ativo');
   const atrasadas = mensalidades.filter(m => m.status === 'atrasado');
   const pendentesProximas = mensalidades.filter(m => m.status === 'pendente').slice(0, 5);
@@ -73,15 +72,7 @@ export function DashboardView({
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            <button
-              type="button"
-              onClick={toggleOcultarValores}
-              title={ocultarValores ? 'Mostrar valores financeiros nesta sessão' : 'Ocultar todos os valores financeiros'}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl backdrop-blur-sm transition-colors flex items-center gap-1.5 cursor-pointer"
-            >
-              {ocultarValores ? <Eye className="w-4 h-4 text-emerald-300" /> : <EyeOff className="w-4 h-4 text-amber-300" />}
-              <span>{ocultarValores ? 'Mostrar Valores' : 'Ocultar Valores'}</span>
-            </button>
+            <PrivacyToggleButton variant="dark" />
             <button
               onClick={() => setActiveTab('atletas')}
               className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-lg shadow-emerald-950/40 transition-colors flex items-center gap-1.5"

@@ -588,6 +588,14 @@
   * **Mascaramento Global e Exceções Seguras:** Mascarados todos os valores monetários e percentuais em `DashboardView`, `AthleteList`, `MensalidadesView`, `DespesasView`, `FechamentoMensalView` (incluindo neutralização das barras percentuais) e `TreinoCard`, preservando valores reais exclusivamente nas mensagens enviadas via WhatsApp, formulários de edição/baixa e documentos PDF (`AthleteReportModal`, `AthleteFichaModal`).
 * **Consequências Positivas:** Privacidade financeira garantida por padrão a cada abertura do portal, com revelação em 1 clique quando o administrador precisar conferir números.
 
+### 36. Botão Compartilhado `Mostrar Valores` nas Telas Financeiras e Gestão de Atletas (Decision D40)
+* **Data:** 03/12/2026
+* **Contexto:** Embora a barra lateral e o `Painel Geral` já possuíssem controle de privacidade (D39), ao operar diretamente dentro das telas financeiras (`Mensalidades & Cobranças`, `Despesas & Gastos`, `Fechamento Mensal`) e em `Gestão de Atletas`, o botão explícito **`Mostrar Valores`** / **`Ocultar Valores`** não aparecia no cabeçalho superior da área de trabalho.
+* **Decisão:**
+  * **Componente Compartilhado (`src/components/PrivacyToggleButton.tsx`):** Criado `<PrivacyToggleButton variant="dark" | "light" />` conectado diretamente ao `usePrivacy()`, com `print:hidden` automático.
+  * **Integração Unificada:** Substituído o botão inline em `DashboardView.tsx` pela variante `dark`, e inserida a variante `light` diretamente na barra superior de ações de `MensalidadesView.tsx`, `DespesasView.tsx`, `FechamentoMensalView.tsx` e `AthleteList.tsx`.
+* **Consequências Positivas:** Acesso imediato com 1 clique na área de trabalho de todas as funcionalidades financeiras e cadastrais, zero duplicação de JSX/lógica e sincronização automática entre todas as telas e a `Sidebar`.
+
 
 
 
