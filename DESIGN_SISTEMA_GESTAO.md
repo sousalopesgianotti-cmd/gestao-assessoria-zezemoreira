@@ -573,6 +573,12 @@
   * **Padronização nos Demais Documentos (`FechamentoMensalView.tsx`, `AthleteFichaModal.tsx`):** Ocultados controles de navegação (`print:hidden`), liberada a rolagem da lista de despesas (`print:max-h-none print:overflow-visible`), adicionado `print-avoid-break` em cards e substituído `flex`/`overflow-hidden` por `print:block print:overflow-visible` nos wrappers da ficha.
 * **Consequências Positivas:** Paginação automática ilimitada em todas as impressões do portal, repetição automática do cabeçalho de tabela em cada folha, texto vetorial selecionável e ajuste exato de todas as 9 colunas na largura A4 Retrato.
 
+### 34. Limpeza Visual da Coluna Atleta na Gestão de Atletas (Decision D38)
+* **Data:** 02/12/2026
+* **Contexto:** Na tela `Gestão de Atletas` (`AthleteList.tsx`), a exibição de `CPF` e `E-mail` logo abaixo do nome completo na coluna `ATLETA` poluía visualmente a lista e forçava quebras de linha verticais desnecessárias.
+* **Decisão:** Removido o bloco secundário (`CPF` e `E-mail`) da célula `ATLETA` em `src/components/athletes/AthleteList.tsx` (e limpo o import `formatCPF` não utilizado), mantendo exclusivamente o selo de credencial (`#ZM-XXX`) e o nome completo. A barra de busca foi aprimorada para normalizar dígitos e localizar atletas por nome, WhatsApp ou CPF com ou sem pontuação (ex.: `565.170` ou `565170`), e os dados completos seguem acessíveis na edição, na `Ficha` e no `Relatório PDF`.
+* **Consequências Positivas:** Lista de atletas mais limpa, compacta e rápida para leitura diária sem expor dados sensíveis em excesso na listagem principal.
+
 
 
 

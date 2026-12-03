@@ -17,7 +17,6 @@ import {
 import { 
   formatCurrency, 
   formatPhone, 
-  formatCPF, 
   formatDateTime, 
   compareNamesAlphabetically,
   buildVencimentoDiasOptions
@@ -80,15 +79,23 @@ export function AthleteList({
 
   // Filtragem e Ordenação Alfabética Estrita (A-Z)
   const filteredAtletas = useMemo(() => {
+    const termLower = searchTerm.toLowerCase();
+    const termDigits = searchTerm.replace(/\D/g, '');
+    const isNumericQuery = termDigits.length > 0 && !/[a-zA-Z@]/.test(searchTerm);
+
     return atletas
       .filter((atleta) => {
         const matriculaStr = `#ZM-${String(atleta.matricula || 1).padStart(3, '0')}`;
-        const matchesSearch = 
-          atleta.nome.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        const cpfDigits = atleta.cpf ? atleta.cpf.replace(/\D/g, '') : '';
+        const whatsappDigits = atleta.whatsapp.replace(/\D/g, '');
+
+        const matchesSearch =
+          atleta.nome.toLowerCase().includes(termLower) ||
           atleta.whatsapp.includes(searchTerm) ||
-          matriculaStr.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          matriculaStr.toLowerCase().includes(termLower) ||
           (atleta.cpf && atleta.cpf.includes(searchTerm)) ||
-          (atleta.email && atleta.email.toLowerCase().includes(searchTerm.toLowerCase()));
+          (isNumericQuery && (cpfDigits.includes(termDigits) || whatsappDigits.includes(termDigits))) ||
+          (atleta.email && atleta.email.toLowerCase().includes(termLower));
 
         const matchesStatus = statusFilter === 'todos' || atleta.status === statusFilter;
         const matchesDia = diaFilter === 'todos' || String(atleta.dia_vencimento) === diaFilter;
@@ -245,10 +252,6 @@ export function AthleteList({
                             #ZM-{String(atleta.matricula || 1).padStart(3, '0')}
                           </span>
                           <span className="font-semibold text-slate-900">{atleta.nome}</span>
-                        </div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
-                          {atleta.cpf && <span>CPF: {formatCPF(atleta.cpf)}</span>}
-                          {atleta.email && <span>• {atleta.email}</span>}
                         </div>
                       </td>
 
