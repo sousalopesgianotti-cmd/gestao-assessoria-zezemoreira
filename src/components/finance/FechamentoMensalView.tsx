@@ -66,9 +66,9 @@ export function FechamentoMensalView({
   const isLucro = resumo.saldo_liquido >= 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 print:space-y-4">
       {/* Top Card */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 print:flex-row print:items-center print:shadow-none print:border-slate-300 print-avoid-break">
         <div className="flex items-center gap-3">
           <div className="p-2.5 bg-emerald-100 text-emerald-800 rounded-xl">
             <PieChart className="w-5 h-5" />
@@ -86,7 +86,7 @@ export function FechamentoMensalView({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap print:hidden">
           <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-700">
             <button
               onClick={handlePrevMes}
@@ -114,7 +114,7 @@ export function FechamentoMensalView({
       </div>
 
       {/* Main KPI Highlight: Saldo Líquido */}
-      <div className={`p-6 rounded-3xl border shadow-md ${
+      <div className={`p-6 rounded-3xl border shadow-md print:shadow-none print-avoid-break ${
         isLucro 
           ? 'bg-gradient-to-r from-emerald-900 via-teal-900 to-slate-900 border-emerald-800 text-white' 
           : 'bg-gradient-to-r from-rose-950 to-slate-900 border-rose-800 text-white'
@@ -154,9 +154,9 @@ export function FechamentoMensalView({
       </div>
 
       {/* Grid of Details */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 print:grid-cols-2 print:gap-4">
         {/* Entradas & Previsão */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4 print:shadow-none print:border-slate-300 print-avoid-break">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <ArrowUpRight className="w-4 h-4 text-emerald-600" />
@@ -202,7 +202,7 @@ export function FechamentoMensalView({
         </div>
 
         {/* Despesas por Categoria */}
-        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4">
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm space-y-4 print:shadow-none print:border-slate-300">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <ArrowDownRight className="w-4 h-4 text-rose-600" />
@@ -244,7 +244,7 @@ export function FechamentoMensalView({
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
                   Lançamentos do Mês ({despesas.length})
                 </span>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 print:max-h-none print:overflow-visible print:pr-0">
                   {despesas.map((d) => (
                     <div key={d.id} className="flex items-center justify-between text-xs py-1 border-b border-slate-50 last:border-0">
                       <div className="min-w-0 pr-2">

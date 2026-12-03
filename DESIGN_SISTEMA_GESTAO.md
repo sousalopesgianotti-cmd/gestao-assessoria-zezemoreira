@@ -564,6 +564,15 @@
   * **Caracteres Universais BMP (`src/lib/utils.ts`):** Substituídos os emojis suplementares/ZWJ por símbolos Unicode BMP universais (`▸`, `✔`) e texto limpo em `buildWhatsAppMessage()`, eliminando caracteres quebrados (``) ao abrir no WhatsApp Web.
 * **Consequências Positivas:** Zero cobranças indevidas a atletas isentos (`R$ 0,00`), textos limpos em qualquer plataforma WhatsApp e fluxo transparente alinhado ao comportamento real do WhatsApp Web gratuito.
 
+### 33. Correção Definitiva de Impressão e PDF Multipágina em A4 Retrato (Decision D37)
+* **Data:** 02/12/2026
+* **Contexto:** Ao imprimir ou exportar relatórios longos em PDF (`window.print()`), como a `Relação Geral de Atletas Cadastrados` (~37–40 registros), o navegador imprimia apenas **1 página** (cortando após `#ZM-011`) e decepava a última coluna à direita (`SITUAÇÃO`). A causa raiz estava na combinação de `flex h-screen overflow-hidden` no container raiz (`src/app/page.tsx`), containers `flex` / `overflow-hidden` / `overflow-x-auto` / `animate-in` nos modais (`AthleteReportModal.tsx`, `AthleteFichaModal.tsx`) e `max-h-40 overflow-y-auto` em listas do `FechamentoMensalView.tsx` ativos durante `@media print`.
+* **Decisão:**
+  * **Destravamento Global de Fluxo (`src/app/page.tsx` e `src/app/globals.css`):** Adicionados `print:block print:h-auto print:overflow-visible` ao wrapper raiz e ao `<main>`; em `globals.css`, garantidos `html, body { height: auto !important; min-height: 0 !important; overflow: visible !important; }`, repetição automática de cabeçalho de tabela (`thead { display: table-header-group; }`) e proteção contra quebra no meio da linha (`tr, .print-avoid-break { break-inside: avoid !important; page-break-inside: avoid !important; }`).
+  * **Tabela A4 Retrato Sem Cortes (`AthleteReportModal.tsx`):** Substituídos `flex`, `overflow-hidden`, `overflow-x-auto` e animações por `print:block print:overflow-visible print:animate-none`; tipografia e paddings reduzidos especificamente em impressão (`print:text-[9.5px]`, `print:px-1.5 print:py-1`) com `whitespace-nowrap` nas colunas curtas e `tabular-nums`, permitindo que todas as **9 colunas (`Matrícula` até `Situação`)** caibam na folha A4 Retrato sem corte lateral.
+  * **Padronização nos Demais Documentos (`FechamentoMensalView.tsx`, `AthleteFichaModal.tsx`):** Ocultados controles de navegação (`print:hidden`), liberada a rolagem da lista de despesas (`print:max-h-none print:overflow-visible`), adicionado `print-avoid-break` em cards e substituído `flex`/`overflow-hidden` por `print:block print:overflow-visible` nos wrappers da ficha.
+* **Consequências Positivas:** Paginação automática ilimitada em todas as impressões do portal, repetição automática do cabeçalho de tabela em cada folha, texto vetorial selecionável e ajuste exato de todas as 9 colunas na largura A4 Retrato.
+
 
 
 

@@ -218,10 +218,10 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:p-0 print:m-0 print:bg-white print:static print:inset-auto print:overflow-visible">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/80 backdrop-blur-sm overflow-y-auto print:block print:h-auto print:p-0 print:m-0 print:bg-white print:static print:inset-auto print:overflow-visible">
       {/* Container Principal */}
       <div 
-        className="bg-slate-100 rounded-3xl max-w-4xl w-full my-auto shadow-2xl border border-slate-300 overflow-hidden flex flex-col print:shadow-none print:border-none print:bg-white print:max-w-none print:w-full print:rounded-none print:m-0 print:p-0"
+        className="bg-slate-100 rounded-3xl max-w-4xl w-full my-auto shadow-2xl border border-slate-300 overflow-hidden flex flex-col print:block print:overflow-visible print:shadow-none print:border-none print:bg-white print:max-w-none print:w-full print:rounded-none print:m-0 print:p-0"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Barra Superior de Ações (Oculta na Impressão) */}

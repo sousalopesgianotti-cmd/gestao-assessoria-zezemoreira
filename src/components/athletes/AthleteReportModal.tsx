@@ -50,8 +50,8 @@ export function AthleteReportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto print:p-0 print:m-0 print:bg-white print:static print:inset-auto print:overflow-visible">
-      <div className="bg-white rounded-3xl shadow-2xl max-w-5xl w-full border border-slate-100 overflow-hidden my-4 md:my-6 animate-in fade-in zoom-in-95 duration-200 print:shadow-none print:border-none print:rounded-none print:m-0 print:p-0 print:max-w-none">
+    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto print:block print:h-auto print:p-0 print:m-0 print:bg-white print:static print:inset-auto print:overflow-visible">
+      <div className="bg-white rounded-3xl shadow-2xl max-w-5xl w-full border border-slate-100 overflow-hidden my-4 md:my-6 animate-in fade-in zoom-in-95 duration-200 print:block print:animate-none print:overflow-visible print:shadow-none print:border-none print:rounded-none print:m-0 print:p-0 print:max-w-none">
         {/* Top Control Bar (Não sai na impressão) */}
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 print:hidden">
           <div className="flex items-center gap-2.5">
@@ -112,27 +112,27 @@ export function AthleteReportModal({
         </div>
 
         {/* DOCUMENTO OFICIAL PARA IMPRESSÃO / PDF */}
-        <div id="relatorio-atletas-impressao" className="p-8 space-y-6 bg-white text-slate-900 print:p-0">
+        <div id="relatorio-atletas-impressao" className="p-8 space-y-6 bg-white text-slate-900 print:p-0 print:space-y-3">
           {/* Cabeçalho Oficial */}
-          <div className="border-b-2 border-slate-900 pb-4 flex items-start justify-between">
+          <div className="border-b-2 border-slate-900 pb-4 print:pb-2.5 flex items-start justify-between print-avoid-break">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-slate-950 flex items-center justify-center font-black text-cyan-400 text-lg border border-slate-800">
+              <div className="w-12 h-12 rounded-xl bg-slate-950 flex items-center justify-center font-black text-cyan-400 text-lg border border-slate-800 print:w-10 print:h-10 print:text-base">
                 ZM
               </div>
               <div>
-                <h1 className="text-lg font-black tracking-wide text-slate-950 leading-tight">
+                <h1 className="text-lg font-black tracking-wide text-slate-950 leading-tight print:text-base">
                   ASSESSORIA ESPORTIVA ZEZÉ MOREIRA
                 </h1>
-                <p className="text-xs text-slate-600 font-semibold uppercase tracking-wider">
+                <p className="text-xs text-slate-600 font-semibold uppercase tracking-wider print:text-[10px]">
                   Treinamento em Águas Abertas • Natação • Performance Esportiva
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 print:text-[10px]">
                   Coordenação Técnica: André Gianotti • Contato: (11) 95304-7051
                 </p>
               </div>
             </div>
 
-            <div className="text-right text-[11px] text-slate-500 space-y-0.5">
+            <div className="text-right text-[11px] text-slate-500 space-y-0.5 print:text-[10px]">
               <p><strong>Emissão:</strong> {dataEmissao}</p>
               <p><strong>Filtro:</strong> {filter.toUpperCase()}</p>
               <span className="inline-block px-2 py-0.5 rounded bg-slate-100 font-mono text-[10px] font-bold text-slate-800">
@@ -142,33 +142,33 @@ export function AthleteReportModal({
           </div>
 
           {/* Título do Relatório */}
-          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between print:py-2 print:px-3 print-avoid-break">
             <div>
-              <h2 className="text-sm font-bold text-slate-900">{titulosFiltros[filter]}</h2>
-              <p className="text-[11px] text-slate-500">Total de registros listados: {filteredList.length} atletas</p>
+              <h2 className="text-sm font-bold text-slate-900 print:text-xs">{titulosFiltros[filter]}</h2>
+              <p className="text-[11px] text-slate-500 print:text-[10px]">Total de registros listados: {filteredList.length} atletas</p>
             </div>
-            <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full uppercase">
+            <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full uppercase print:text-[10px] print:px-2.5 print:py-0.5">
               Relatório Oficial
             </span>
           </div>
 
           {/* Tabela de Atletas */}
-          <div className="overflow-x-auto border border-slate-200 rounded-xl">
-            <table className="w-full text-left border-collapse text-xs">
+          <div className="overflow-x-auto border border-slate-200 rounded-xl print:overflow-visible print:rounded-lg print:border-slate-300">
+            <table className="w-full text-left border-collapse text-xs print:text-[9.5px]">
               <thead>
-                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider">
-                  <th className="py-2.5 px-3">Matrícula</th>
-                  <th className="py-2.5 px-3">Nome do Atleta</th>
-                  <th className="py-2.5 px-3">WhatsApp</th>
-                  <th className="py-2.5 px-3">CPF</th>
-                  <th className="py-2.5 px-3">Modalidade</th>
-                  <th className="py-2.5 px-3">Venc.</th>
-                  <th className="py-2.5 px-3">Valor</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3 text-right">Situação</th>
+                <tr className="bg-slate-100 border-b border-slate-200 text-[10px] font-bold text-slate-600 uppercase tracking-wider print:text-[8.5px] print:tracking-normal print:border-slate-300">
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5 whitespace-nowrap">Matrícula</th>
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5">Nome do Atleta</th>
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5 whitespace-nowrap">WhatsApp</th>
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5 whitespace-nowrap">CPF</th>
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5">Modalidade</th>
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5 whitespace-nowrap">Venc.</th>
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5 whitespace-nowrap">Valor</th>
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5 whitespace-nowrap">Status</th>
+                  <th className="py-2.5 px-3 print:py-1.5 print:px-1.5 text-right whitespace-nowrap">Situação</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-[11px]">
+              <tbody className="divide-y divide-slate-100 text-[11px] print:text-[9.5px] print:divide-slate-200">
                 {filteredList.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="text-center py-8 text-slate-400">
@@ -180,35 +180,35 @@ export function AthleteReportModal({
                     const fin = DataService.getHistoricoFinanceiroAtleta(atleta.id);
                     return (
                       <tr key={atleta.id} className="hover:bg-slate-50/60">
-                        <td className="py-2 px-3 font-mono font-bold text-slate-950">
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 font-mono font-bold text-slate-950 whitespace-nowrap print:text-[9px]">
                           #ZM-{String(atleta.matricula || 1).padStart(3, '0')}
                         </td>
-                        <td className="py-2 px-3 font-semibold text-slate-900">
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 font-semibold text-slate-900 leading-tight">
                           {atleta.nome}
                         </td>
-                        <td className="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 font-mono text-slate-600 whitespace-nowrap print:text-[8.5px]">
                           {formatPhone(atleta.whatsapp)}
                         </td>
-                        <td className="py-2 px-3 font-mono text-slate-500">
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 font-mono text-slate-500 whitespace-nowrap print:text-[8.5px]">
                           {atleta.cpf ? formatCPF(atleta.cpf) : '—'}
                         </td>
-                        <td className="py-2 px-3 text-slate-600 max-w-[140px] truncate">
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 text-slate-600 max-w-[140px] print:max-w-[95px] truncate">
                           {atleta.plano_nome || 'Assessoria'}
                         </td>
-                        <td className="py-2 px-3 text-slate-700">
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 text-slate-700 whitespace-nowrap">
                           Dia {atleta.dia_vencimento}
                         </td>
-                        <td className="py-2 px-3 font-semibold text-slate-900">
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 font-semibold text-slate-900 whitespace-nowrap tabular-nums">
                           {formatCurrency(atleta.valor_mensalidade)}
                         </td>
-                        <td className="py-2 px-3">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 print:px-1.5 print:text-[8px] rounded text-[10px] font-bold uppercase ${
                             atleta.status === 'ativo' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
                           }`}>
                             {atleta.status}
                           </span>
                         </td>
-                        <td className="py-2 px-3 text-right">
+                        <td className="py-2 px-3 print:py-1 print:px-1.5 text-right whitespace-nowrap">
                           {fin.totalAtrasado > 0 ? (
                             <span className="font-bold text-rose-700">
                               Débito: {formatCurrency(fin.totalAtrasado)}
@@ -226,7 +226,7 @@ export function AthleteReportModal({
           </div>
 
           {/* Rodapé do Relatório */}
-          <div className="pt-4 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between text-xs text-slate-500 gap-2">
+          <div className="pt-4 border-t border-slate-200 flex flex-col md:flex-row print:flex print:flex-row items-center justify-between text-xs text-slate-500 gap-2 print:text-[10px] print:pt-3 print-avoid-break">
             <p>
               Assessoria Esportiva Zezé Moreira • Sistema de Gestão Interna de Atletas
             </p>
