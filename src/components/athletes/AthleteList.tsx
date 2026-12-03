@@ -15,12 +15,12 @@ import {
   DollarSign
 } from 'lucide-react';
 import { 
-  formatCurrency, 
   formatPhone, 
   formatDateTime, 
   compareNamesAlphabetically,
   buildVencimentoDiasOptions
 } from '@/lib/utils';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { AthleteModal } from './AthleteModal';
 import { AthleteImportModal } from './AthleteImportModal';
 import { AthleteCardModal } from './AthleteCardModal';
@@ -47,6 +47,7 @@ export function AthleteList({
   onToggleStatusAtleta,
   onImportAtletas,
 }: AthleteListProps) {
+  const { ocultarValores, displayCurrency } = usePrivacy();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | 'ativo' | 'inativo'>('todos');
   const [diaFilter, setDiaFilter] = useState<string>('todos');
@@ -280,10 +281,12 @@ export function AthleteList({
                       {/* Plano & Valor */}
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-emerald-700 text-sm">
-                          {formatCurrency(atleta.valor_mensalidade)}
+                          {displayCurrency(atleta.valor_mensalidade)}
                         </div>
                         <div className="text-[10px] text-slate-500 truncate max-w-[150px]">
-                          {atleta.plano_nome || 'Assessoria'}
+                          {ocultarValores
+                            ? (atleta.plano_nome || 'Assessoria').replace(/R\$\s*[\d.,]+/gi, 'R$ •••')
+                            : atleta.plano_nome || 'Assessoria'}
                         </div>
                       </td>
 
@@ -313,7 +316,7 @@ export function AthleteList({
                           {/* Exibição do Saldo Devedor se houver */}
                           {(atrasadosPorAtleta.get(atleta.id) || 0) > 0 && (
                             <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
-                              Atraso: {formatCurrency(atrasadosPorAtleta.get(atleta.id) || 0)}
+                              Atraso: {displayCurrency(atrasadosPorAtleta.get(atleta.id) || 0)}
                             </span>
                           )}
                         </div>

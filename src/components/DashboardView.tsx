@@ -14,11 +14,14 @@ import {
   MessageSquare, 
   UserPlus, 
   Plus, 
-  ExternalLink 
+  ExternalLink,
+  Eye,
+  EyeOff
 } from 'lucide-react';
-import { formatCurrency, formatDate, formatPhone, buildWhatsAppMessage } from '@/lib/utils';
+import { formatDate, buildWhatsAppMessage } from '@/lib/utils';
 import { TabType } from './Sidebar';
 import { PixConfig } from '@/types';
+import { usePrivacy } from '@/context/PrivacyContext';
 
 interface DashboardViewProps {
   atletas: Atleta[];
@@ -39,6 +42,7 @@ export function DashboardView({
   setActiveTab,
   onDarBaixaRapida,
 }: DashboardViewProps) {
+  const { ocultarValores, toggleOcultarValores, displayCurrency } = usePrivacy();
   const atletasAtivos = atletas.filter(a => a.status === 'ativo');
   const atrasadas = mensalidades.filter(m => m.status === 'atrasado');
   const pendentesProximas = mensalidades.filter(m => m.status === 'pendente').slice(0, 5);
@@ -69,6 +73,15 @@ export function DashboardView({
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              type="button"
+              onClick={toggleOcultarValores}
+              title={ocultarValores ? 'Mostrar valores financeiros nesta sessão' : 'Ocultar todos os valores financeiros'}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl backdrop-blur-sm transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              {ocultarValores ? <Eye className="w-4 h-4 text-emerald-300" /> : <EyeOff className="w-4 h-4 text-amber-300" />}
+              <span>{ocultarValores ? 'Mostrar Valores' : 'Ocultar Valores'}</span>
+            </button>
             <button
               onClick={() => setActiveTab('atletas')}
               className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-lg shadow-emerald-950/40 transition-colors flex items-center gap-1.5"
@@ -117,9 +130,9 @@ export function DashboardView({
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-lg lg:text-xl xl:text-2xl font-black text-emerald-700 mt-2 truncate">{formatCurrency(resumo.total_recebido)}</p>
+          <p className="text-lg lg:text-xl xl:text-2xl font-black text-emerald-700 mt-2 truncate">{displayCurrency(resumo.total_recebido)}</p>
           <p className="text-[11px] text-slate-400 mt-1 truncate">
-            de {formatCurrency(resumo.total_previsto)} previsto
+            de {displayCurrency(resumo.total_previsto)} previsto
           </p>
         </div>
 
@@ -134,7 +147,7 @@ export function DashboardView({
               <TrendingDown className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-lg lg:text-xl xl:text-2xl font-black text-rose-700 mt-2 truncate">{formatCurrency(resumo.total_despesas)}</p>
+          <p className="text-lg lg:text-xl xl:text-2xl font-black text-rose-700 mt-2 truncate">{displayCurrency(resumo.total_despesas)}</p>
           <p className="text-[11px] text-rose-600 font-medium mt-1 truncate">
             {despesas.length} gasto(s) no mês
           </p>
@@ -151,7 +164,7 @@ export function DashboardView({
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <p className="text-lg lg:text-xl xl:text-2xl font-black text-amber-700 mt-2 truncate">{formatCurrency(resumo.total_atrasado)}</p>
+          <p className="text-lg lg:text-xl xl:text-2xl font-black text-amber-700 mt-2 truncate">{displayCurrency(resumo.total_atrasado)}</p>
           <p className="text-[11px] text-amber-600 font-medium mt-1 truncate">
             {atrasadas.length} atleta(s) para cobrança
           </p>
@@ -173,9 +186,9 @@ export function DashboardView({
             </div>
           </div>
           <p className={`text-lg lg:text-xl xl:text-2xl font-black mt-2 truncate ${
-            resumo.saldo_liquido >= 0 ? 'text-emerald-700' : 'text-rose-700'
+            ocultarValores ? 'text-slate-700' : resumo.saldo_liquido >= 0 ? 'text-emerald-700' : 'text-rose-700'
           }`}>
-            {formatCurrency(resumo.saldo_liquido)}
+            {displayCurrency(resumo.saldo_liquido)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1 truncate">
             Recebido - Despesas
@@ -224,7 +237,7 @@ export function DashboardView({
                     <div>
                       <p className="font-semibold text-xs text-slate-900">{m.atleta_nome}</p>
                       <p className="text-[11px] text-slate-500">
-                        Venceu em {formatDate(m.data_vencimento)} • {formatCurrency(m.valor)}
+                        Venceu em {formatDate(m.data_vencimento)} • {displayCurrency(m.valor)}
                       </p>
                     </div>
 
@@ -286,7 +299,7 @@ export function DashboardView({
 
                   <div className="flex items-center gap-3">
                     <span className="font-bold text-xs text-slate-800">
-                      {formatCurrency(m.valor)}
+                      {displayCurrency(m.valor)}
                     </span>
                     <button
                       onClick={() => onDarBaixaRapida(m)}

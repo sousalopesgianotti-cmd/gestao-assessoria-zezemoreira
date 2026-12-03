@@ -3,7 +3,8 @@
 import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
 import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2 } from 'lucide-react';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatDate } from '@/lib/utils';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { ConfirmExclusaoDespesaModal } from './ConfirmExclusaoDespesaModal';
 import { ConfirmAlteracaoValorModal } from './ConfirmAlteracaoValorModal';
 
@@ -35,6 +36,7 @@ export function DespesasView({
   onSaveDespesa,
   onDeleteDespesa,
 }: DespesasViewProps) {
+  const { displayCurrency } = usePrivacy();
   const getDefaultDateForMonth = (mes: number, ano: number) => {
     const hoje = new Date();
     if (hoje.getFullYear() === ano && hoje.getMonth() + 1 === mes) {
@@ -272,7 +274,7 @@ export function DespesasView({
 
           <div className="px-4 py-2 bg-rose-50 border border-rose-200 rounded-xl">
             <span className="text-[11px] font-semibold text-rose-700 block">Total de Despesas</span>
-            <span className="text-lg font-bold text-rose-700">{formatCurrency(totalDespesas)}</span>
+            <span className="text-lg font-bold text-rose-700">{displayCurrency(totalDespesas)}</span>
           </div>
 
           <button
@@ -335,7 +337,7 @@ export function DespesasView({
                     </td>
                     <td className="py-3.5 px-4 text-slate-600">{formatDate(d.data_despesa)}</td>
                     <td className="py-3.5 px-4 font-bold text-rose-700 text-sm">
-                      {formatCurrency(d.valor)}
+                      {displayCurrency(d.valor)}
                     </td>
                     <td className="py-3.5 px-4">
                       {d.comprovante_url ? (
@@ -556,7 +558,7 @@ export function DespesasView({
                 <div>
                   <h2 className="font-bold text-sm">Comprovante de Despesa</h2>
                   <p className="text-xs text-slate-300">
-                    {despesaParaComprovante.descricao} — {formatCurrency(despesaParaComprovante.valor)}
+                    {despesaParaComprovante.descricao} — {displayCurrency(despesaParaComprovante.valor)}
                   </p>
                 </div>
               </div>

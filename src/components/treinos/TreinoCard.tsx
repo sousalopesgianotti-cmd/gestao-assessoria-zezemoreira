@@ -18,7 +18,7 @@ import {
   Waves
 } from 'lucide-react';
 import { TreinoEvento, CategoriaTreino } from '@/types';
-import { formatCurrency } from '@/lib/utils';
+import { usePrivacy } from '@/context/PrivacyContext';
 
 interface TreinoCardProps {
   treino: TreinoEvento;
@@ -61,6 +61,7 @@ export function TreinoCard({
   onOpenPresenca,
   onShareWhatsApp,
 }: TreinoCardProps) {
+  const { displayCurrency } = usePrivacy();
   const [ano, mes, dia] = treino.data.split('-').map(Number);
   const dataObj = new Date(ano, mes - 1, dia);
   const diaSemana = DIAS_SEMANA[dataObj.getDay()];
@@ -188,7 +189,7 @@ export function TreinoCard({
                 </span>
               ) : (
                 <span className="font-black text-emerald-900 font-mono text-sm">
-                  {formatCurrency(treino.valor_entrada)}
+                  {displayCurrency(treino.valor_entrada)}
                 </span>
               )}
             </div>

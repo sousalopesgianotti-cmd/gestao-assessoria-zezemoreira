@@ -579,6 +579,15 @@
 * **Decisão:** Removido o bloco secundário (`CPF` e `E-mail`) da célula `ATLETA` em `src/components/athletes/AthleteList.tsx` (e limpo o import `formatCPF` não utilizado), mantendo exclusivamente o selo de credencial (`#ZM-XXX`) e o nome completo. A barra de busca foi aprimorada para normalizar dígitos e localizar atletas por nome, WhatsApp ou CPF com ou sem pontuação (ex.: `565.170` ou `565170`), e os dados completos seguem acessíveis na edição, na `Ficha` e no `Relatório PDF`.
 * **Consequências Positivas:** Lista de atletas mais limpa, compacta e rápida para leitura diária sem expor dados sensíveis em excesso na listagem principal.
 
+### 35. Modo Privacidade Global Padrão com Valores Ocultos ao Abrir o Sistema (Decision D39)
+* **Data:** 03/12/2026
+* **Contexto:** Ao abrir o sistema (especialmente no `Painel Geral` ou navegando pelas telas em ambiente compartilhado), todos os valores financeiros (`Recebido`, `Previsto`, `Despesas`, `Resultado Líquido`, mensalidades, gastos e taxas) ficavam imediatamente expostos na tela.
+* **Decisão:**
+  * **Contexto em Memória Fail-Closed (`src/context/PrivacyContext.tsx` + `src/app/layout.tsx`):** Criado `PrivacyProvider` dentro de `AuthProvider` com `ocultarValores` inicializado sempre como `true` (sem persistência em `localStorage`) e resetado automaticamente para `true` a cada mudança de sessão (`login`/`logout`) ou recarregamento da página. Expõe `displayCurrency()` (`R$ •••••`) e `displayPercent()` (`••%`).
+  * **Controles de Acesso Rápido (`Sidebar.tsx` e `DashboardView.tsx`):** Adicionado botão sincronizado com ícone `Eye`/`EyeOff` no banner do `Painel Geral` (`Mostrar Valores` / `Ocultar Valores`) e na barra lateral (`Valores Ocultos` / `Valores Visíveis`) acessível em qualquer módulo.
+  * **Mascaramento Global e Exceções Seguras:** Mascarados todos os valores monetários e percentuais em `DashboardView`, `AthleteList`, `MensalidadesView`, `DespesasView`, `FechamentoMensalView` (incluindo neutralização das barras percentuais) e `TreinoCard`, preservando valores reais exclusivamente nas mensagens enviadas via WhatsApp, formulários de edição/baixa e documentos PDF (`AthleteReportModal`, `AthleteFichaModal`).
+* **Consequências Positivas:** Privacidade financeira garantida por padrão a cada abertura do portal, com revelação em 1 clique quando o administrador precisar conferir números.
+
 
 
 

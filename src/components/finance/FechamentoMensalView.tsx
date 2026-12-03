@@ -13,7 +13,8 @@ import {
   ShieldCheck,
   AlertCircle
 } from 'lucide-react';
-import { formatCurrency, formatDate } from '@/lib/utils';
+import { formatDate } from '@/lib/utils';
+import { usePrivacy } from '@/context/PrivacyContext';
 
 interface FechamentoMensalViewProps {
   resumo: ResumoFinanceiroMes;
@@ -32,6 +33,7 @@ export function FechamentoMensalView({
   anoSelecionado,
   onChangeMes,
 }: FechamentoMensalViewProps) {
+  const { ocultarValores, displayCurrency, displayPercent } = usePrivacy();
   const mesesNomes = [
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
@@ -126,28 +128,30 @@ export function FechamentoMensalView({
             </span>
             <div className="flex items-center gap-3 mt-1">
               <h2 className="text-3xl font-extrabold tracking-tight">
-                {formatCurrency(resumo.saldo_liquido)}
+                {displayCurrency(resumo.saldo_liquido)}
               </h2>
-              <span className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 ${
-                isLucro ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
-              }`}>
-                {isLucro ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
-                {isLucro ? 'Saldo Positivo' : 'Déficit no Mês'}
-              </span>
+              {!ocultarValores && (
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center gap-1 ${
+                  isLucro ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+                }`}>
+                  {isLucro ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
+                  {isLucro ? 'Saldo Positivo' : 'Déficit no Mês'}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-300 mt-2">
-              Calculado a partir de: Receitas Efetivamente Pagas ({formatCurrency(resumo.total_recebido)}) - Total de Despesas ({formatCurrency(resumo.total_despesas)})
+              Calculado a partir de: Receitas Efetivamente Pagas ({displayCurrency(resumo.total_recebido)}) - Total de Despesas ({displayCurrency(resumo.total_despesas)})
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-left md:text-right">
             <div className="p-3 bg-white/10 rounded-xl backdrop-blur-sm">
               <span className="text-[10px] text-slate-300 block uppercase font-medium">Receitas Entradas</span>
-              <span className="text-base font-bold text-emerald-300">+{formatCurrency(resumo.total_recebido)}</span>
+              <span className="text-base font-bold text-emerald-300">{ocultarValores ? displayCurrency(resumo.total_recebido) : `+${displayCurrency(resumo.total_recebido)}`}</span>
             </div>
             <div className="p-3 bg-white/10 rounded-xl backdrop-blur-sm">
               <span className="text-[10px] text-slate-300 block uppercase font-medium">Despesas Saídas</span>
-              <span className="text-base font-bold text-rose-300">-{formatCurrency(resumo.total_despesas)}</span>
+              <span className="text-base font-bold text-rose-300">{ocultarValores ? displayCurrency(resumo.total_despesas) : `-${displayCurrency(resumo.total_despesas)}`}</span>
             </div>
           </div>
         </div>
@@ -163,26 +167,26 @@ export function FechamentoMensalView({
               <span>Receitas e Mensalidades</span>
             </div>
             <span className="text-xs font-bold text-emerald-700">
-              {formatCurrency(resumo.total_recebido)}
+              {displayCurrency(resumo.total_recebido)}
             </span>
           </div>
 
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between py-1 border-b border-slate-50">
               <span className="text-slate-600">Total Faturado no Mês (Previsto):</span>
-              <span className="font-bold text-slate-900">{formatCurrency(resumo.total_previsto)}</span>
+              <span className="font-bold text-slate-900">{displayCurrency(resumo.total_previsto)}</span>
             </div>
             <div className="flex justify-between py-1 border-b border-slate-50 text-emerald-700">
               <span className="font-semibold">Mensalidades Recebidas e Confirmadas:</span>
-              <span className="font-extrabold">{formatCurrency(resumo.total_recebido)}</span>
+              <span className="font-extrabold">{displayCurrency(resumo.total_recebido)}</span>
             </div>
             <div className="flex justify-between py-1 border-b border-slate-50 text-amber-700">
               <span>Mensalidades a Vencer (Pendente):</span>
-              <span className="font-semibold">{formatCurrency(resumo.total_pendente)}</span>
+              <span className="font-semibold">{displayCurrency(resumo.total_pendente)}</span>
             </div>
             <div className="flex justify-between py-1 text-rose-700">
               <span className="font-semibold">Inadimplência / Atrasadas:</span>
-              <span className="font-extrabold">{formatCurrency(resumo.total_atrasado)}</span>
+              <span className="font-extrabold">{displayCurrency(resumo.total_atrasado)}</span>
             </div>
           </div>
 
@@ -190,12 +194,12 @@ export function FechamentoMensalView({
           <div className="pt-2">
             <div className="flex justify-between text-[11px] font-semibold mb-1">
               <span className="text-slate-500">Taxa de Inadimplência do Mês</span>
-              <span className="text-rose-600">{resumo.taxa_inadimplencia_percentual}%</span>
+              <span className="text-rose-600">{displayPercent(resumo.taxa_inadimplencia_percentual)}</span>
             </div>
             <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
               <div 
                 className="bg-rose-500 h-2 rounded-full transition-all"
-                style={{ width: `${Math.min(resumo.taxa_inadimplencia_percentual, 100)}%` }}
+                style={{ width: ocultarValores ? '0%' : `${Math.min(resumo.taxa_inadimplencia_percentual, 100)}%` }}
               />
             </div>
           </div>
@@ -209,7 +213,7 @@ export function FechamentoMensalView({
               <span>Despesas por Categoria</span>
             </div>
             <span className="text-xs font-bold text-rose-700">
-              {formatCurrency(resumo.total_despesas)}
+              {displayCurrency(resumo.total_despesas)}
             </span>
           </div>
 
@@ -226,12 +230,12 @@ export function FechamentoMensalView({
                     <div key={cat} className="space-y-1">
                       <div className="flex justify-between text-xs">
                         <span className="font-semibold text-slate-700">{cat}</span>
-                        <span className="font-bold text-slate-900">{formatCurrency(val)} ({percent}%)</span>
+                        <span className="font-bold text-slate-900">{displayCurrency(val)} ({displayPercent(percent)})</span>
                       </div>
                       <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
                         <div 
                           className="bg-rose-500 h-1.5 rounded-full"
-                          style={{ width: `${percent}%` }}
+                          style={{ width: ocultarValores ? '0%' : `${percent}%` }}
                         />
                       </div>
                     </div>
@@ -251,7 +255,7 @@ export function FechamentoMensalView({
                         <p className="font-semibold text-slate-800 truncate">{d.descricao}</p>
                         <p className="text-[10px] text-slate-400">{formatDate(d.data_despesa)} • {d.categoria}</p>
                       </div>
-                      <span className="font-bold text-rose-700 shrink-0">-{formatCurrency(d.valor)}</span>
+                      <span className="font-bold text-rose-700 shrink-0">{ocultarValores ? displayCurrency(d.valor) : `-${displayCurrency(d.valor)}`}</span>
                     </div>
                   ))}
                 </div>

@@ -19,7 +19,6 @@ import {
   Square
 } from 'lucide-react';
 import { 
-  formatCurrency, 
   formatDate, 
   formatPhone, 
   buildWhatsAppMessage, 
@@ -28,6 +27,7 @@ import {
   buildVencimentoDiasOptions,
   resolverTipoCobranca
 } from '@/lib/utils';
+import { usePrivacy } from '@/context/PrivacyContext';
 import { BaixaModal } from './BaixaModal';
 import { ComprovanteModal } from './ComprovanteModal';
 import { CobrancaLoteModal } from './CobrancaLoteModal';
@@ -58,6 +58,7 @@ export function MensalidadesView({
   onCancelarBaixa,
   onDispararWhatsApp,
 }: MensalidadesViewProps) {
+  const { displayCurrency } = usePrivacy();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | 'pago' | 'pendente' | 'atrasado'>('todos');
   const [diaFilter, setDiaFilter] = useState<string>('todos');
@@ -238,7 +239,7 @@ export function MensalidadesView({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
           <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Previsto</p>
-          <p className="text-xl font-bold text-slate-900 mt-1">{formatCurrency(totalPrevisto)}</p>
+          <p className="text-xl font-bold text-slate-900 mt-1">{displayCurrency(totalPrevisto)}</p>
           <p className="text-[10px] text-slate-400 mt-0.5">{mensalidades.length} atletas faturados</p>
         </div>
 
@@ -247,7 +248,7 @@ export function MensalidadesView({
             <p className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Total Recebido</p>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-xl font-bold text-emerald-700 mt-1">{formatCurrency(totalRecebido)}</p>
+          <p className="text-xl font-bold text-emerald-700 mt-1">{displayCurrency(totalRecebido)}</p>
           <p className="text-[10px] text-emerald-600 mt-0.5">
             {mensalidades.filter(m => m.status === 'pago').length} pagamentos confirmados
           </p>
@@ -258,7 +259,7 @@ export function MensalidadesView({
             <p className="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">A Vencer (Pendente)</p>
             <Clock className="w-4 h-4 text-amber-600" />
           </div>
-          <p className="text-xl font-bold text-amber-700 mt-1">{formatCurrency(totalPendente)}</p>
+          <p className="text-xl font-bold text-amber-700 mt-1">{displayCurrency(totalPendente)}</p>
           <p className="text-[10px] text-amber-600 mt-0.5">
             {mensalidades.filter(m => m.status === 'pendente').length} mensalidades a vencer
           </p>
@@ -269,7 +270,7 @@ export function MensalidadesView({
             <p className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">Em Atraso</p>
             <AlertTriangle className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-xl font-bold text-rose-700 mt-1">{formatCurrency(totalAtrasado)}</p>
+          <p className="text-xl font-bold text-rose-700 mt-1">{displayCurrency(totalAtrasado)}</p>
           <p className="text-[10px] text-rose-600 mt-0.5">
             {mensalidades.filter(m => m.status === 'atrasado').length} atletas inadimplentes
           </p>
@@ -335,7 +336,7 @@ export function MensalidadesView({
                 {mensalidadesSelecionadasList.length} atleta(s) selecionado(s) para cobrança
               </p>
               <p className="text-[11px] text-emerald-200">
-                Total selecionado: <strong>{formatCurrency(valorTotalSelecionado)}</strong> • Mensagens personalizadas individualmente
+                Total selecionado: <strong>{displayCurrency(valorTotalSelecionado)}</strong> • Mensagens personalizadas individualmente
               </p>
             </div>
           </div>
@@ -465,7 +466,7 @@ export function MensalidadesView({
 
                       {/* Valor */}
                       <td className="py-3.5 px-4 font-bold text-sm text-slate-900">
-                        {formatCurrency(m.valor)}
+                        {displayCurrency(m.valor)}
                       </td>
 
                       {/* Status */}

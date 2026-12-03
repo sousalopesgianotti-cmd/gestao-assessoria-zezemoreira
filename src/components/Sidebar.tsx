@@ -16,9 +16,12 @@ import {
   KeyRound,
   LogOut,
   CalendarDays,
-  Waves
+  Waves,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { PixConfig } from '@/types';
+import { usePrivacy } from '@/context/PrivacyContext';
 
 export type TabType = 'dashboard' | 'atletas' | 'treinos' | 'mensalidades' | 'despesas' | 'fechamento' | 'whatsapp';
 
@@ -51,6 +54,8 @@ export function Sidebar({
   usuarioNome,
   usuarioEmail
 }: SidebarProps) {
+  const { ocultarValores, toggleOcultarValores } = usePrivacy();
+
   const menuItems: Array<{
     id: TabType;
     label: string;
@@ -111,6 +116,29 @@ export function Sidebar({
 
       {/* Navigation Menu */}
       <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
+        <div className="pb-2 mb-1.5 border-b border-slate-800/80">
+          <button
+            type="button"
+            onClick={toggleOcultarValores}
+            title={ocultarValores ? 'Mostrar valores financeiros nesta sessão' : 'Ocultar todos os valores financeiros'}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+              ocultarValores
+                ? 'bg-slate-800/80 text-slate-200 border-slate-700/80 hover:bg-slate-800 hover:border-emerald-500/40'
+                : 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40 hover:bg-emerald-950'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {ocultarValores ? <EyeOff className="w-3.5 h-3.5 text-amber-400" /> : <Eye className="w-3.5 h-3.5 text-emerald-400" />}
+              <span>{ocultarValores ? 'Valores Ocultos' : 'Valores Visíveis'}</span>
+            </div>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+              ocultarValores ? 'bg-slate-700 text-slate-300' : 'bg-emerald-500/20 text-emerald-300'
+            }`}>
+              {ocultarValores ? 'Mostrar' : 'Ocultar'}
+            </span>
+          </button>
+        </div>
+
         <p className="px-3 py-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
           Módulos de Gestão
         </p>
