@@ -50,7 +50,7 @@ export function ReguaConfirmModal({
   // Calcula todos os pendentes do mês
   const itensTodosPendentes = useMemo(() => {
     return mensalidadesDoMes
-      .filter(m => m.status !== 'pago' && m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '')
+      .filter(m => m.status !== 'pago' && m.valor > 0 && m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '')
       .map(m => {
         const diffDias = getDiferencaDiasVencimento(m.data_vencimento) ?? 0;
         const tipoDisparo = resolverTipoCobranca(m);

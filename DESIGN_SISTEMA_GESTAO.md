@@ -555,6 +555,15 @@
     * Todo disparo executado na fila registra automaticamente no Histórico de Disparos (`onDispararWhatsApp`).
 * **Consequências Positivas:** Redução drástica no tempo de cobrança para grupos filtrados (por vencimento ou status), garantindo mensagens individuais exatas e 100% imune a bloqueios silenciosos de pop-up.
 
+### 32. Refinamento da Fila Sequencial WhatsApp, Bloqueio de Isentos (R$ 0,00) e Caracteres Universais (Decision D36)
+* **Data:** 02/12/2026
+* **Contexto:** Ao testar a fila de cobrança em lote no fluxo real (`wa.me` + WhatsApp Web), identificou-se que: (1) o botão `"Abrir Todos Simultaneamente"` criava expectativa incorreta de disparo automático simultâneo, pois o WhatsApp Web redireciona apenas uma conversa por vez sem API externa; (2) atletas isentos com valor `R$ 0,00` (ex.: `Alice de Carvalho Cury`, `Bruna Frossard Luca`) apareciam selecionáveis e recebiam cobrança zerada; (3) emojis compostos/suplementares (`🏃‍♂️`, `🔑`, `👤`) eram corrompidos como `` (`%EF%BF%BD`) no WhatsApp Web em desktop Windows.
+* **Decisão:**
+  * **Fila Sequencial Honesta (`CobrancaLoteModal.tsx`):** Removido o botão `"Abrir Todos Simultaneamente"` e a lógica de bloqueio de pop-up (`avisoPopup`), mantendo exclusivamente o disparo guiado 1 a 1 (`Enviar Próximo no WhatsApp →`), envio individual por atleta e `Copiar`, com nota informativa transparente sobre o limite do `wa.me` sem API paga.
+  * **Proteção de Isentos (`MensalidadesView.tsx`, `utils.ts`, `ReguaConfirmModal.tsx`):** Mensalidades com `valor <= 0` passaram a ser bloqueadas para seleção em lote, varredura automática da régua e cobrança individual (exibindo selo neutro `Isento` no lugar de `Cobrar` e `—` no checkbox).
+  * **Caracteres Universais BMP (`src/lib/utils.ts`):** Substituídos os emojis suplementares/ZWJ por símbolos Unicode BMP universais (`▸`, `✔`) e texto limpo em `buildWhatsAppMessage()`, eliminando caracteres quebrados (``) ao abrir no WhatsApp Web.
+* **Consequências Positivas:** Zero cobranças indevidas a atletas isentos (`R$ 0,00`), textos limpos em qualquer plataforma WhatsApp e fluxo transparente alinhado ao comportamento real do WhatsApp Web gratuito.
+
 
 
 

@@ -12,7 +12,6 @@ import {
   MessageSquare,
   ChevronDown,
   ChevronUp,
-  AlertTriangle,
   Smartphone,
   Calendar
 } from 'lucide-react';
@@ -51,14 +50,12 @@ export function CobrancaLoteModal({
   const [enviadosIds, setEnviadosIds] = useState<Set<string>>(new Set());
   const [copiadoId, setCopiadoId] = useState<string | null>(null);
   const [expandidoId, setExpandidoId] = useState<string | null>(null);
-  const [avisoPopup, setAvisoPopup] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setEnviadosIds(new Set());
       setCopiadoId(null);
       setExpandidoId(mensalidadesSelecionadas[0]?.id || null);
-      setAvisoPopup(null);
     }
     // Reseta o estado da fila apenas ao abrir o modal, preservando enviados após atualizações de histórico
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,7 +109,6 @@ export function CobrancaLoteModal({
   };
 
   const handleEnviarIndividual = (item: ItemFilaCobranca) => {
-    setAvisoPopup(null);
     window.open(item.whatsUrl, '_blank');
     marcarComoEnviado(item);
   };
@@ -122,29 +118,6 @@ export function CobrancaLoteModal({
     if (!proximo) return;
     setExpandidoId(proximo.mensalidade.id);
     handleEnviarIndividual(proximo);
-  };
-
-  const handleAbrirTodosSimultaneamente = () => {
-    if (restantes.length === 0) return;
-    setAvisoPopup(null);
-    let abertos = 0;
-    let bloqueados = 0;
-
-    restantes.forEach((item) => {
-      const win = window.open(item.whatsUrl, '_blank');
-      if (win) {
-        abertos++;
-        marcarComoEnviado(item);
-      } else {
-        bloqueados++;
-      }
-    });
-
-    if (bloqueados > 0) {
-      setAvisoPopup(
-        `O navegador bloqueou ${bloqueados} janela(s) pop-up simultânea(s) (apenas ${abertos} aberta(s)). Use o botão "Enviar Próximo no WhatsApp" abaixo para disparar um a um com 1 clique, ou libere pop-ups para este site.`
-      );
-    }
   };
 
   const handleCopiar = async (item: ItemFilaCobranca) => {
@@ -198,12 +171,9 @@ export function CobrancaLoteModal({
             />
           </div>
 
-          {avisoPopup && (
-            <div className="mt-2 p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900 flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>{avisoPopup}</span>
-            </div>
-          )}
+          <p className="mt-2 text-[11px] text-slate-500">
+            Cada clique abre 1 conversa por vez no WhatsApp Web já preenchida com o valor e vencimento do atleta (limite oficial do WhatsApp sem API paga).
+          </p>
         </div>
 
         {/* Lista de Atletas na Fila */}
@@ -323,17 +293,6 @@ export function CobrancaLoteModal({
           </button>
 
           <div className="flex items-center gap-2.5 w-full sm:w-auto flex-wrap justify-end">
-            <button
-              type="button"
-              onClick={handleAbrirTodosSimultaneamente}
-              disabled={restantes.length === 0}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-50 rounded-xl transition-colors flex items-center gap-1.5"
-              title="Tenta abrir todas as abas de WhatsApp de uma vez (requer pop-ups permitidos no navegador)"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Abrir Todos Simultaneamente ({restantes.length})
-            </button>
-
             <button
               type="button"
               onClick={handleEnviarProximo}

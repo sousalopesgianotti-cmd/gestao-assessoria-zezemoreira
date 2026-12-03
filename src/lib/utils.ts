@@ -159,15 +159,15 @@ export function buildWhatsAppMessage(
   }
 ): string {
   const pixTexto = dados.pixConfig
-    ? `🔑 *Chave Pix (${dados.pixConfig.tipo}):* ${dados.pixConfig.chave}\n👤 *Beneficiário:* ${dados.pixConfig.titular}`
-    : `🔑 *Chave Pix:* ${dados.chavePix || CHAVE_PIX_ASSESSORIA}`;
+    ? `▸ *Chave Pix (${dados.pixConfig.tipo}):* ${dados.pixConfig.chave}\n▸ *Beneficiário:* ${dados.pixConfig.titular}`
+    : `▸ *Chave Pix:* ${dados.chavePix || CHAVE_PIX_ASSESSORIA}`;
 
   const valorFormatado = formatCurrency(dados.valor);
   const dataFormatada = formatDate(dados.dataVencimento);
   const diffDias = getDiferencaDiasVencimento(dados.dataVencimento, dados.dataReferencia);
 
-  const msgAtraso = `Olá, ${dados.nomeAtleta}! Esperamos que esteja tudo bem. 🤝\n\nNotamos em nosso sistema que a mensalidade com vencimento em *${dataFormatada}* (*${valorFormatado}*) ainda consta como pendente.\n\n${pixTexto}\n\nSe já efetuou o pagamento, nos envie o comprovante para regularizarmos. Qualquer dúvida estamos à disposição!`;
-  const msgVenceHoje = `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️\n\nLembramos que *hoje (${dataFormatada})* é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
+  const msgAtraso = `Olá, ${dados.nomeAtleta}! Esperamos que esteja tudo bem.\n\nNotamos em nosso sistema que a mensalidade com vencimento em *${dataFormatada}* (*${valorFormatado}*) ainda consta como pendente.\n\n${pixTexto}\n\nSe já efetuou o pagamento, nos envie o comprovante para regularizarmos. Qualquer dúvida estamos à disposição!`;
+  const msgVenceHoje = `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nLembramos que *hoje (${dataFormatada})* é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
 
   switch (tipo) {
     case 'prevencao_3d': {
@@ -181,7 +181,7 @@ export function buildWhatsAppMessage(
             ? `vence em ${diffDias} dias (*${dataFormatada}*)`
             : `tem vencimento no dia *${dataFormatada}*`;
 
-      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️🏊‍♂️\n\nPassando para lembrar que sua mensalidade da *${NOME_ASSESSORIA}* ${prazoTexto}, no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nCaso já tenha efetuado o pagamento, por favor desconsidere este lembrete. Bons treinos!`;
+      return `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nPassando para lembrar que sua mensalidade da *${NOME_ASSESSORIA}* ${prazoTexto}, no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nCaso já tenha efetuado o pagamento, por favor desconsidere este lembrete. Bons treinos!`;
     }
 
     case 'dia_vencimento': {
@@ -192,14 +192,14 @@ export function buildWhatsAppMessage(
       const referenciaData =
         diffDias === 1 ? `*amanhã (${dataFormatada})*` : `no dia *${dataFormatada}*`;
 
-      return `Olá, ${dados.nomeAtleta}! Tudo bem? 🏃‍♂️\n\nLembramos que ${referenciaData} é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
+      return `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nLembramos que ${referenciaData} é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
     }
 
     case 'atraso_2d':
       return msgAtraso;
 
     case 'recibo':
-      return `Olá, ${dados.nomeAtleta}! ✅\n\nConfirmamos o recebimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*. O comprovante foi anexado ao seu histórico.\n\nMuito obrigado e ótimos treinos! 🚀`;
+      return `Olá, ${dados.nomeAtleta}! ✔\n\nConfirmamos o recebimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*. O comprovante foi anexado ao seu histórico.\n\nMuito obrigado e ótimos treinos!`;
   }
 }
 
@@ -207,7 +207,7 @@ export function buildWhatsAppMessage(
  * Filtra as mensalidades elegíveis para a Varredura da Régua (Decision D17):
  * - Vencimento nos próximos 3 dias corridos (0 a +3 dias)
  * - Vencimentos anteriores a hoje com status pendente/atrasado
- * - Ignora mensalidades com status 'pago' ou sem WhatsApp
+ * - Ignora mensalidades pagas, isentas (valor <= 0) ou sem WhatsApp
  */
 export function calcularItensVarreduraRegua(
   mensalidades: Mensalidade[],
@@ -217,6 +217,7 @@ export function calcularItensVarreduraRegua(
 
   for (const m of mensalidades) {
     if (m.status === 'pago') continue;
+    if (m.valor <= 0) continue;
     if (!m.atleta_whatsapp || m.atleta_whatsapp.trim() === '') continue;
 
     const diffDias = getDiferencaDiasVencimento(m.data_vencimento, dataReferencia);

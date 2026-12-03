@@ -104,7 +104,10 @@ export function MensalidadesView({
 
   const elegiveisVisiveis = useMemo(() => {
     return filteredMensalidades.filter(
-      (m) => m.status !== 'pago' && Boolean(m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '')
+      (m) =>
+        m.status !== 'pago' &&
+        m.valor > 0 &&
+        Boolean(m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '')
     );
   }, [filteredMensalidades]);
 
@@ -113,7 +116,7 @@ export function MensalidadesView({
 
   const mensalidadesSelecionadasList = useMemo(() => {
     return mensalidades
-      .filter((m) => selectedIds.has(m.id) && m.status !== 'pago')
+      .filter((m) => selectedIds.has(m.id) && m.status !== 'pago' && m.valor > 0)
       .sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
   }, [mensalidades, selectedIds]);
 
@@ -400,7 +403,11 @@ export function MensalidadesView({
                 </tr>
               ) : (
                 filteredMensalidades.map((m) => {
-                  const isElegivel = m.status !== 'pago' && Boolean(m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '');
+                  const isIsento = m.valor <= 0;
+                  const isElegivel =
+                    m.status !== 'pago' &&
+                    !isIsento &&
+                    Boolean(m.atleta_whatsapp && m.atleta_whatsapp.trim() !== '');
                   const isSelected = selectedIds.has(m.id);
 
                   return (
@@ -426,6 +433,10 @@ export function MensalidadesView({
                               <Square className="w-4 h-4" />
                             )}
                           </button>
+                        ) : isIsento ? (
+                          <span className="inline-block px-1.5 text-slate-300 text-xs" title="Atleta isento (R$ 0,00)">
+                            —
+                          </span>
                         ) : (
                           <span className="inline-block p-1 text-slate-200" title="Mensalidade já paga ou sem WhatsApp">
                             <CheckCircle2 className="w-4 h-4 text-emerald-300" />
@@ -497,14 +508,23 @@ export function MensalidadesView({
                         <div className="flex items-center justify-end gap-2">
                           {m.status !== 'pago' ? (
                             <>
-                              <button
-                                onClick={() => dispararMensagemDireta(m)}
-                                title="Enviar mensagem de cobrança via WhatsApp"
-                                className="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg flex items-center gap-1 border border-emerald-200 transition-colors"
-                              >
-                                <Send className="w-3 h-3" />
-                                Cobrar
-                              </button>
+                              {!isIsento ? (
+                                <button
+                                  onClick={() => dispararMensagemDireta(m)}
+                                  title="Enviar mensagem de cobrança via WhatsApp"
+                                  className="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg flex items-center gap-1 border border-emerald-200 transition-colors"
+                                >
+                                  <Send className="w-3 h-3" />
+                                  Cobrar
+                                </button>
+                              ) : (
+                                <span
+                                  title="Mensalidade isenta (R$ 0,00) — sem cobrança necessária"
+                                  className="px-2.5 py-1 text-[11px] font-semibold text-slate-500 bg-slate-100 rounded-lg"
+                                >
+                                  Isento
+                                </span>
+                              )}
 
                               <button
                                 onClick={() => setMensalidadeParaBaixa(m)}
