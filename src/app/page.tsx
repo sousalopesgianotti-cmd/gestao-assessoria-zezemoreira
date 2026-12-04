@@ -177,8 +177,53 @@ export default function Home() {
     alert(`Mensalidades de ${mes}/${ano} sincronizadas com sucesso para os atletas ativos!`);
   };
 
-  const handleDarBaixa = (params: any) => {
-    DataService.darBaixaMensalidade(params);
+  const handleDarBaixa = (params: {
+    id: string;
+    dataPagamento: string;
+    formaPagamento: string;
+    comprovanteUrl?: string;
+    comprovanteNome?: string;
+    observacoes?: string;
+    enviarWhatsApp: boolean;
+  }) => {
+    const mensalidadeAlvo =
+      mensalidades.find(m => m.id === params.id) ||
+      DataService.getMensalidades().find(m => m.id === params.id);
+
+    const atletaRelacionado = mensalidadeAlvo
+      ? atletas.find(a => a.id === mensalidadeAlvo.atleta_id)
+      : undefined;
+
+    const nomeAtleta = mensalidadeAlvo?.atleta_nome || atletaRelacionado?.nome || 'Atleta';
+    const whatsappAtleta = mensalidadeAlvo?.atleta_whatsapp || atletaRelacionado?.whatsapp || '';
+    const cleanPhone = whatsappAtleta.replace(/\D/g, '');
+
+    const reciboMensagem = mensalidadeAlvo
+      ? buildWhatsAppMessage('recibo', {
+          nomeAtleta,
+          valor: mensalidadeAlvo.valor,
+          dataVencimento: mensalidadeAlvo.data_vencimento,
+          mesReferencia: mensalidadeAlvo.mes_referencia,
+          anoReferencia: mensalidadeAlvo.ano_referencia,
+          dataPagamento: params.dataPagamento,
+          formaPagamento: params.formaPagamento,
+          temComprovante: Boolean(params.comprovanteUrl || params.comprovanteNome),
+          observacoes: params.observacoes,
+        })
+      : undefined;
+
+    const deveAbrirWhatsApp = Boolean(params.enviarWhatsApp && cleanPhone.length >= 10 && reciboMensagem);
+
+    DataService.darBaixaMensalidade({
+      ...params,
+      enviarWhatsApp: deveAbrirWhatsApp,
+      reciboMensagem,
+    });
+
+    if (deveAbrirWhatsApp && reciboMensagem) {
+      window.open(`https://wa.me/55${cleanPhone}?text=${encodeURIComponent(reciboMensagem)}`, '_blank');
+    }
+
     loadData();
   };
 

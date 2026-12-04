@@ -605,6 +605,15 @@
   * **Camada Semântica Dark e Exceções (`src/app/globals.css`, `page.tsx`, `MensalidadesView.tsx`, `PrivacyToggleButton.tsx`):** Definidas regras em `@media screen` para `html.dark` cobrindo superfícies, bordas, divisores, textos, badges coloridos translúcidos, inputs/selects e scrollbars, além de classes `dark:` específicas nos gradientes dos cards de `MensalidadesView` e `PrivacyToggleButton`. Folhas oficiais `#ficha-atleta-a4`, `#relatorio-atletas-impressao` e todo `@media print` permanecem sempre em papel branco e tinta escura.
 * **Consequências Positivas:** Alternância instantânea entre Modo Claro e Modo Escuro em todas as abas e modais sem perda de legibilidade, preservando 100% a privacidade padrão (D39) e a impressão A4 em papel branco (D37).
 
+### 38. Correção do Disparo de Confirmação/Recibo no WhatsApp ao Dar Baixa (Decision D42)
+* **Data:** 04/12/2026
+* **Contexto:** Ao confirmar o pagamento no modal `Dar Baixa na Mensalidade` (`BaixaModal.tsx`) com a opção **"Disparar confirmação de pagamento no WhatsApp"** marcada, `handleDarBaixa` em `src/app/page.tsx` apenas registrava a baixa sem gerar o recibo nem abrir o WhatsApp (`wa.me`), enquanto `storage.ts` gravava um log genérico de recibo incondicionalmente mesmo com o checkbox desmarcado.
+* **Decisão:**
+  * **Recibo Completo em Texto (`src/lib/utils.ts`):** Expandido `buildWhatsAppMessage('recibo', ...)` com `mesReferencia`, `anoReferencia`, `dataPagamento`, `formaPagamento`, `temComprovante` e `observacoes`, usando saudação limpa e marcadores `▸` compatíveis com `api.whatsapp.com`.
+  * **Disparo Síncrono Centralizado (`src/app/page.tsx`):** `handleDarBaixa` gera a mensagem completa do recibo e, quando `enviarWhatsApp` está marcado e há WhatsApp válido, abre `https://wa.me/55{telefone}?text=...` sincronamente no clique de `Confirmar Pagamento` (cobrindo tanto `Mensalidades & Cobranças` quanto `Painel Geral`).
+  * **Log Condicional (`src/lib/storage.ts` e `BaixaModal.tsx`):** `darBaixaMensalidade` só registra no Histórico de Disparos quando `params.enviarWhatsApp === true` e salva a mensagem real do recibo; atualizado o subtítulo do checkbox no `BaixaModal.tsx`.
+* **Consequências Positivas:** Fechamento completo do ciclo financeiro com recibo personalizado entregue via WhatsApp Web/Desktop e histórico de disparos fiel à ação executada pelo usuário.
+
 
 
 

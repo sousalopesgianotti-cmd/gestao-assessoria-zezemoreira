@@ -265,7 +265,7 @@ export function BaixaModal({
                 Disparar confirmação de pagamento no WhatsApp
               </span>
               <span className="text-[11px] text-slate-500 block">
-                Envia automaticamente uma mensagem de recibo e agradecimento para {mensalidade.atleta_nome}.
+                Abre o WhatsApp do atleta com o recibo personalizado preenchido para envio ({mensalidade.atleta_nome}).
               </span>
             </label>
           </div>

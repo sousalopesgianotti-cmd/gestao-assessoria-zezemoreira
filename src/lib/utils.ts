@@ -156,6 +156,12 @@ export function buildWhatsAppMessage(
     chavePix?: string;
     pixConfig?: PixConfig;
     dataReferencia?: Date;
+    mesReferencia?: number;
+    anoReferencia?: number;
+    dataPagamento?: string;
+    formaPagamento?: string;
+    temComprovante?: boolean;
+    observacoes?: string;
   }
 ): string {
   const pixTexto = dados.pixConfig
@@ -198,8 +204,23 @@ export function buildWhatsAppMessage(
     case 'atraso_2d':
       return msgAtraso;
 
-    case 'recibo':
-      return `Olá, ${dados.nomeAtleta}! ✔\n\nConfirmamos o recebimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*. O comprovante foi anexado ao seu histórico.\n\nMuito obrigado e ótimos treinos!`;
+    case 'recibo': {
+      const refTexto =
+        dados.mesReferencia && dados.anoReferencia
+          ? `${String(dados.mesReferencia).padStart(2, '0')}/${dados.anoReferencia}`
+          : dataFormatada;
+      const dataPgtoFormatada = dados.dataPagamento ? formatDate(dados.dataPagamento) : formatDate(new Date().toISOString());
+      const linhasDetalhes = [
+        `▸ *Referência:* ${refTexto}`,
+        `▸ *Valor Pago:* *${valorFormatado}*`,
+        `▸ *Data do Pagamento:* ${dataPgtoFormatada}`,
+        ...(dados.formaPagamento ? [`▸ *Forma de Pagamento:* ${dados.formaPagamento}`] : []),
+        ...(dados.temComprovante ? [`▸ *Comprovante:* Registrado em nosso sistema`] : []),
+        ...(dados.observacoes ? [`▸ *Observação:* ${dados.observacoes}`] : []),
+      ];
+
+      return `Olá, ${dados.nomeAtleta}!\n\nConfirmamos o recebimento da sua mensalidade da *${NOME_ASSESSORIA}*!\n\n${linhasDetalhes.join('\n')}\n\nMuito obrigado pela pontualidade e ótimos treinos!`;
+    }
   }
 }
 

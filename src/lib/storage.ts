@@ -657,6 +657,8 @@ export const DataService = {
     comprovanteUrl?: string;
     comprovanteNome?: string;
     observacoes?: string;
+    enviarWhatsApp?: boolean;
+    reciboMensagem?: string;
   }): Mensalidade | null {
     const list = this.getMensalidades();
     const index = list.findIndex(m => m.id === params.id);
@@ -687,15 +689,17 @@ export const DataService = {
       });
     }
 
-    // Registra envio automático de recibo se houver WhatsApp
-    if (mensalidade.atleta_whatsapp) {
+    // Registra envio de recibo apenas quando o usuário confirmou o disparo no WhatsApp
+    if (params.enviarWhatsApp && mensalidade.atleta_whatsapp) {
       this.registrarDisparo({
         mensalidade_id: mensalidade.id,
         atleta_id: mensalidade.atleta_id,
         atleta_nome: mensalidade.atleta_nome || 'Atleta',
         numero_destino: mensalidade.atleta_whatsapp,
         tipo_lembrete: 'recibo',
-        mensagem: `Confirmação de recebimento da mensalidade de ${mensalidade.mes_referencia}/${mensalidade.ano_referencia} emitida.`,
+        mensagem:
+          params.reciboMensagem ||
+          `Confirmação de recebimento da mensalidade de ${mensalidade.mes_referencia}/${mensalidade.ano_referencia} emitida.`,
         status_envio: 'sucesso',
       });
     }
