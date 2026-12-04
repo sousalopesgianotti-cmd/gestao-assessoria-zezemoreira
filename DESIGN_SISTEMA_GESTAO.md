@@ -614,6 +614,12 @@
   * **Log Condicional (`src/lib/storage.ts` e `BaixaModal.tsx`):** `darBaixaMensalidade` só registra no Histórico de Disparos quando `params.enviarWhatsApp === true` e salva a mensagem real do recibo; atualizado o subtítulo do checkbox no `BaixaModal.tsx`.
 * **Consequências Positivas:** Fechamento completo do ciclo financeiro com recibo personalizado entregue via WhatsApp Web/Desktop e histórico de disparos fiel à ação executada pelo usuário.
 
+### 39. Instrução Padrão de Envio de Comprovante nas Mensagens de Cobrança (Decision D43)
+* **Data:** 04/12/2026
+* **Contexto:** O administrador solicitou reforçar explicitamente nas mensagens de cobrança WhatsApp a orientação para o atleta encaminhar o comprovante no próprio canal assim que realizar o pagamento, permitindo atualizar o sistema.
+* **Decisão:** Adicionada a constante compartilhada `instrucaoComprovante = 'Por gentileza, enviar o comprovante aqui nesse canal quando fizer, para atualização do sistema !'` em `buildWhatsAppMessage()` (`src/lib/utils.ts`), aplicada em todas as variações de cobrança (`prevencao_3d`, `dia_vencimento`, `msgVenceHoje` e `atraso_2d`/`msgAtraso`) — mantendo o modelo `'recibo'` pós-pagamento intacto.
+* **Consequências Positivas:** Comunicação padronizada em cobranças individuais, fila em lote, régua automática, atalhos do Painel Geral e prévia na tela `Conexão WhatsApp`.
+
 
 
 

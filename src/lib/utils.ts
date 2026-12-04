@@ -171,9 +171,10 @@ export function buildWhatsAppMessage(
   const valorFormatado = formatCurrency(dados.valor);
   const dataFormatada = formatDate(dados.dataVencimento);
   const diffDias = getDiferencaDiasVencimento(dados.dataVencimento, dados.dataReferencia);
+  const instrucaoComprovante = 'Por gentileza, enviar o comprovante aqui nesse canal quando fizer, para atualização do sistema !';
 
-  const msgAtraso = `Olá, ${dados.nomeAtleta}! Esperamos que esteja tudo bem.\n\nNotamos em nosso sistema que a mensalidade com vencimento em *${dataFormatada}* (*${valorFormatado}*) ainda consta como pendente.\n\n${pixTexto}\n\nSe já efetuou o pagamento, nos envie o comprovante para regularizarmos. Qualquer dúvida estamos à disposição!`;
-  const msgVenceHoje = `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nLembramos que *hoje (${dataFormatada})* é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
+  const msgAtraso = `Olá, ${dados.nomeAtleta}! Esperamos que esteja tudo bem.\n\nNotamos em nosso sistema que a mensalidade com vencimento em *${dataFormatada}* (*${valorFormatado}*) ainda consta como pendente.\n\n${pixTexto}\n\n${instrucaoComprovante} Qualquer dúvida estamos à disposição!`;
+  const msgVenceHoje = `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nLembramos que *hoje (${dataFormatada})* é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\n${instrucaoComprovante} Obrigado!`;
 
   switch (tipo) {
     case 'prevencao_3d': {
@@ -187,7 +188,7 @@ export function buildWhatsAppMessage(
             ? `vence em ${diffDias} dias (*${dataFormatada}*)`
             : `tem vencimento no dia *${dataFormatada}*`;
 
-      return `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nPassando para lembrar que sua mensalidade da *${NOME_ASSESSORIA}* ${prazoTexto}, no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nCaso já tenha efetuado o pagamento, por favor desconsidere este lembrete. Bons treinos!`;
+      return `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nPassando para lembrar que sua mensalidade da *${NOME_ASSESSORIA}* ${prazoTexto}, no valor de *${valorFormatado}*.\n\n${pixTexto}\n\n${instrucaoComprovante}\n\nCaso já tenha efetuado o pagamento, por favor desconsidere este lembrete. Bons treinos!`;
     }
 
     case 'dia_vencimento': {
@@ -198,7 +199,7 @@ export function buildWhatsAppMessage(
       const referenciaData =
         diffDias === 1 ? `*amanhã (${dataFormatada})*` : `no dia *${dataFormatada}*`;
 
-      return `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nLembramos que ${referenciaData} é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\nAssim que realizar o pagamento, por gentileza nos envie o comprovante por aqui. Obrigado!`;
+      return `Olá, ${dados.nomeAtleta}! Tudo bem?\n\nLembramos que ${referenciaData} é a data de vencimento da sua mensalidade da *${NOME_ASSESSORIA}* no valor de *${valorFormatado}*.\n\n${pixTexto}\n\n${instrucaoComprovante} Obrigado!`;
     }
 
     case 'atraso_2d':
