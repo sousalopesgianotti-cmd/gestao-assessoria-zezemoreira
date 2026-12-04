@@ -23,8 +23,8 @@ export function PrivacyToggleButton({
     variant === 'dark'
       ? 'text-white bg-white/10 hover:bg-white/20 border-white/15 backdrop-blur-sm'
       : ocultarValores
-        ? 'text-slate-700 bg-slate-100 hover:bg-slate-200 border-slate-200'
-        : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200';
+        ? 'text-slate-700 bg-slate-100 hover:bg-slate-200 border-slate-200 dark:text-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:border-slate-700'
+        : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200 dark:text-amber-200 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 dark:border-amber-700/60';
 
   const iconClasses =
     variant === 'dark'

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { PrivacyProvider } from "@/context/PrivacyContext";
+import { ThemeProvider } from "@/context/ThemeContext";
 
 export const metadata: Metadata = {
   title: "Assessoria Esportiva Zezé Moreira — Gestão de Atletas e Financeiro",
@@ -14,13 +15,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR">
-      <body className="antialiased min-h-screen text-slate-900 bg-slate-50">
-        <AuthProvider>
-          <PrivacyProvider>
-            {children}
-          </PrivacyProvider>
-        </AuthProvider>
+    <html lang="pt-BR" suppressHydrationWarning>
+      <body className="antialiased min-h-screen text-slate-900 bg-slate-50 dark:text-slate-100 dark:bg-slate-950 transition-colors">
+        <ThemeProvider>
+          <AuthProvider>
+            <PrivacyProvider>
+              {children}
+            </PrivacyProvider>
+          </AuthProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

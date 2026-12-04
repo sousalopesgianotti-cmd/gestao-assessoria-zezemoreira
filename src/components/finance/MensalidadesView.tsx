@@ -246,7 +246,7 @@ export function MensalidadesView({
           <p className="text-[10px] text-slate-400 mt-0.5">{mensalidades.length} atletas faturados</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-sm bg-gradient-to-br from-white to-emerald-50/40">
+        <div className="bg-white p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/60 shadow-sm bg-gradient-to-br from-white to-emerald-50/40 dark:bg-slate-900 dark:from-slate-900 dark:to-emerald-950/30">
           <div className="flex items-center justify-between">
             <p className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wider">Total Recebido</p>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -268,7 +268,7 @@ export function MensalidadesView({
           </p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-rose-200 shadow-sm bg-gradient-to-br from-white to-rose-50/40">
+        <div className="bg-white p-4 rounded-2xl border border-rose-200 dark:border-rose-800/60 shadow-sm bg-gradient-to-br from-white to-rose-50/40 dark:bg-slate-900 dark:from-slate-900 dark:to-rose-950/30">
           <div className="flex items-center justify-between">
             <p className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider">Em Atraso</p>
             <AlertTriangle className="w-4 h-4 text-rose-600" />

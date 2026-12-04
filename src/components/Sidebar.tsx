@@ -18,10 +18,13 @@ import {
   CalendarDays,
   Waves,
   Eye,
-  EyeOff
+  EyeOff,
+  Sun,
+  Moon
 } from 'lucide-react';
 import { PixConfig } from '@/types';
 import { usePrivacy } from '@/context/PrivacyContext';
+import { useTheme } from '@/context/ThemeContext';
 
 export type TabType = 'dashboard' | 'atletas' | 'treinos' | 'mensalidades' | 'despesas' | 'fechamento' | 'whatsapp';
 
@@ -55,6 +58,7 @@ export function Sidebar({
   usuarioEmail
 }: SidebarProps) {
   const { ocultarValores, toggleOcultarValores } = usePrivacy();
+  const { isDark, toggleTheme } = useTheme();
 
   const menuItems: Array<{
     id: TabType;
@@ -116,7 +120,7 @@ export function Sidebar({
 
       {/* Navigation Menu */}
       <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
-        <div className="pb-2 mb-1.5 border-b border-slate-800/80">
+        <div className="pb-2 mb-1.5 border-b border-slate-800/80 space-y-1.5">
           <button
             type="button"
             onClick={toggleOcultarValores}
@@ -135,6 +139,27 @@ export function Sidebar({
               ocultarValores ? 'bg-slate-700 text-slate-300' : 'bg-emerald-500/20 text-emerald-300'
             }`}>
               {ocultarValores ? 'Mostrar' : 'Ocultar'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={isDark ? 'Alternar para Modo Claro' : 'Alternar para Modo Escuro'}
+            className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+              isDark
+                ? 'bg-slate-800/90 text-amber-200 border-amber-500/30 hover:bg-slate-800'
+                : 'bg-slate-800/60 text-slate-200 border-slate-700/80 hover:bg-slate-800 hover:border-cyan-500/40'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {isDark ? <Sun className="w-3.5 h-3.5 text-amber-300" /> : <Moon className="w-3.5 h-3.5 text-cyan-300" />}
+              <span>{isDark ? 'Modo Escuro' : 'Modo Claro'}</span>
+            </div>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
+              isDark ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-700 text-slate-300'
+            }`}>
+              {isDark ? 'Claro' : 'Escuro'}
             </span>
           </button>
         </div>

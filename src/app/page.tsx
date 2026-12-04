@@ -286,7 +286,7 @@ export default function Home() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 font-sans print:block print:h-auto print:overflow-visible print:bg-white">
+    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 font-sans print:block print:h-auto print:overflow-visible print:bg-white transition-colors">
       {/* Sidebar Lateral */}
       <Sidebar
         activeTab={activeTab}

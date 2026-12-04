@@ -596,6 +596,15 @@
   * **Integração Unificada:** Substituído o botão inline em `DashboardView.tsx` pela variante `dark`, e inserida a variante `light` diretamente na barra superior de ações de `MensalidadesView.tsx`, `DespesasView.tsx`, `FechamentoMensalView.tsx` e `AthleteList.tsx`.
 * **Consequências Positivas:** Acesso imediato com 1 clique na área de trabalho de todas as funcionalidades financeiras e cadastrais, zero duplicação de JSX/lógica e sincronização automática entre todas as telas e a `Sidebar`.
 
+### 37. Tema Duplo (Modo Claro / Modo Escuro) com Persistência Local e Proteção de Impressão A4 (Decision D41)
+* **Data:** 03/12/2026
+* **Contexto:** O portal operava exclusivamente com tema claro (`bg-slate-50` / `bg-white`), sem opção de Modo Escuro para conforto visual do administrador em ambientes de baixa iluminação.
+* **Decisão:**
+  * **Estado Global Persistido (`src/context/ThemeContext.tsx` + `tailwind.config.ts` + `src/app/layout.tsx`):** Habilitado `darkMode: 'class'` no Tailwind e criado `ThemeProvider` (padrão inicial `'light'`, persistindo a escolha em `localStorage` sob `zeze_portal_theme` e alternando `class="dark"` em `<html>`).
+  * **Seletor na `Sidebar` (`src/components/Sidebar.tsx`):** Adicionado botão com ícone `Moon`/`Sun` (`Modo Claro` ↔ `Modo Escuro`) logo abaixo do controle de privacidade, acessível em qualquer módulo.
+  * **Camada Semântica Dark e Exceções (`src/app/globals.css`, `page.tsx`, `MensalidadesView.tsx`, `PrivacyToggleButton.tsx`):** Definidas regras em `@media screen` para `html.dark` cobrindo superfícies, bordas, divisores, textos, badges coloridos translúcidos, inputs/selects e scrollbars, além de classes `dark:` específicas nos gradientes dos cards de `MensalidadesView` e `PrivacyToggleButton`. Folhas oficiais `#ficha-atleta-a4`, `#relatorio-atletas-impressao` e todo `@media print` permanecem sempre em papel branco e tinta escura.
+* **Consequências Positivas:** Alternância instantânea entre Modo Claro e Modo Escuro em todas as abas e modais sem perda de legibilidade, preservando 100% a privacidade padrão (D39) e a impressão A4 em papel branco (D37).
+
 
 
 
