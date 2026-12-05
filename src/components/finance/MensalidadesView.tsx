@@ -448,27 +448,27 @@ export function MensalidadesView({
                         )}
                       </td>
                       {/* Atleta Info */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-900">{m.atleta_nome}</div>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="font-semibold text-slate-900 whitespace-nowrap">{m.atleta_nome}</div>
                         <div className="text-[11px] font-mono text-slate-500 whitespace-nowrap">
                           {formatPhone(m.atleta_whatsapp || '')}
                         </div>
                       </td>
 
                       {/* Vencimento */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="font-semibold text-slate-800 whitespace-nowrap">
                           {formatDate(m.data_vencimento)}
                         </div>
                         {m.data_pagamento && (
-                          <div className="text-[10px] text-emerald-600">
+                          <div className="text-[10px] text-emerald-600 whitespace-nowrap">
                             Pago em {formatDate(m.data_pagamento)}
                           </div>
                         )}
                       </td>
 
                       {/* Valor */}
-                      <td className="py-3.5 px-4 font-bold text-sm text-slate-900">
+                      <td className="py-3.5 px-4 font-bold text-sm text-slate-900 whitespace-nowrap">
                         {displayCurrency(m.valor)}
                       </td>
 

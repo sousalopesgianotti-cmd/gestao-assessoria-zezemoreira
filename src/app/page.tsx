@@ -422,7 +422,7 @@ export default function Home() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 h-screen overflow-y-auto p-6 md:p-8 max-w-7xl mx-auto print:block print:h-auto print:max-h-none print:overflow-visible print:max-w-none print:p-0">
+      <main className="flex-1 min-w-0 h-screen overflow-y-auto p-5 md:p-7 print:block print:h-auto print:max-h-none print:overflow-visible print:max-w-none print:p-0">
         {syncFeedback && (
           <div
             className={`mb-5 px-4 py-3 rounded-xl border text-xs flex items-start justify-between gap-3 print:hidden ${

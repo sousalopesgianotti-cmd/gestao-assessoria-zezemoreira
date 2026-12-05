@@ -250,12 +250,12 @@ export function AthleteList({
                   return (
                     <tr key={atleta.id} className={`transition-colors ${atleta.status !== 'ativo' ? 'bg-slate-50/50 opacity-80' : 'hover:bg-slate-50/80'}`}>
                       {/* Atleta Info com Matrícula Fixa */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-slate-900 text-cyan-300 border border-slate-700 shrink-0">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex items-center gap-2 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-slate-900 text-cyan-300 border border-slate-700 shrink-0 whitespace-nowrap">
                             #ZM-{String(atleta.matricula || 1).padStart(3, '0')}
                           </span>
-                          <span className="font-semibold text-slate-900">{atleta.nome}</span>
+                          <span className="font-semibold text-slate-900 whitespace-nowrap">{atleta.nome}</span>
                         </div>
                       </td>
 
@@ -282,11 +282,11 @@ export function AthleteList({
                       </td>
 
                       {/* Plano & Valor */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-emerald-700 text-sm">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="font-semibold text-emerald-700 text-sm whitespace-nowrap">
                           {displayCurrency(atleta.valor_mensalidade)}
                         </div>
-                        <div className="text-[10px] text-slate-500 truncate max-w-[150px]">
+                        <div className="text-[10px] text-slate-500 whitespace-nowrap">
                           {ocultarValores
                             ? (atleta.plano_nome || 'Assessoria').replace(/R\$\s*[\d.,]+/gi, 'R$ •••')
                             : atleta.plano_nome || 'Assessoria'}
@@ -294,8 +294,8 @@ export function AthleteList({
                       </td>
 
                       {/* Forma Pagamento */}
-                      <td className="py-3.5 px-4">
-                        <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="text-[11px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md whitespace-nowrap">
                           {atleta.forma_pagamento_preferencial || 'Pix'}
                         </span>
                       </td>
