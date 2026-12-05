@@ -10,8 +10,10 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, senha: string, lembrar?: boolean) => { success: boolean; message: string };
+  loginAtleta: (identificador: string, senha: string, lembrar?: boolean) => { success: boolean; message: string };
   logout: () => void;
   alterarCredenciais: (senhaAtual: string, novoEmail: string, novaSenha?: string) => { success: boolean; message: string; usuario?: Usuario };
+  alterarSenhaAtleta: (senhaAtual: string, novaSenha: string) => { success: boolean; message: string };
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -20,11 +22,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessao, setSessao] = useState<SessaoUsuario | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Carrega sessão ao inicializar
+  // Carrega sessão ao inicializar e bloqueia sessão de atleta caso não esteja mais ativo
   useEffect(() => {
     const carregarSessao = () => {
       const sessaoAtiva = DataService.getSessao();
-      setSessao(sessaoAtiva);
+      if (sessaoAtiva?.usuario?.papel === 'atleta' && !DataService.validarAtletaAtivoSessao(sessaoAtiva)) {
+        DataService.clearSessao();
+        setSessao(null);
+      } else {
+        setSessao(sessaoAtiva);
+      }
       setIsLoading(false);
     };
 
@@ -32,7 +39,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const handleStorageUpdate = () => {
       const sessaoAtiva = DataService.getSessao();
-      setSessao(sessaoAtiva);
+      if (sessaoAtiva?.usuario?.papel === 'atleta' && !DataService.validarAtletaAtivoSessao(sessaoAtiva)) {
+        DataService.clearSessao();
+        setSessao(null);
+      } else {
+        setSessao(sessaoAtiva);
+      }
     };
 
     window.addEventListener('zeze_storage_updated', handleStorageUpdate);
@@ -43,6 +55,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = (email: string, senha: string, lembrar: boolean = false) => {
     const res = DataService.autenticar(email, senha, lembrar);
+    if (res.success && res.sessao) {
+      setSessao(res.sessao);
+    }
+    return { success: res.success, message: res.message };
+  };
+
+  const loginAtleta = (identificador: string, senha: string, lembrar: boolean = false) => {
+    const res = DataService.autenticarAtleta(identificador, senha, lembrar);
     if (res.success && res.sessao) {
       setSessao(res.sessao);
     }
@@ -63,6 +83,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res;
   };
 
+  const alterarSenhaAtleta = (senhaAtual: string, novaSenha: string) => {
+    if (!sessao || sessao.usuario.papel !== 'atleta') {
+      return { success: false, message: 'Sessão de atleta não identificada.' };
+    }
+    const atletaAtivo = DataService.validarAtletaAtivoSessao(sessao);
+    if (!atletaAtivo) {
+      logout();
+      return { success: false, message: 'Cadastro inativo no momento.' };
+    }
+    return DataService.alterarSenhaAtleta(atletaAtivo.id, senhaAtual, novaSenha);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -71,8 +103,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: Boolean(sessao),
         isLoading,
         login,
+        loginAtleta,
         logout,
         alterarCredenciais,
+        alterarSenhaAtleta,
       }}
     >
       {children}

@@ -344,3 +344,72 @@ export function buildWhatsAppTreinoMessage(treino: TreinoEvento): string {
 _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
 }
 
+/**
+ * Processa e comprime imagens tiradas no celular (Android/iOS) via canvas para evitar estouro
+ * de armazenamento mantendo legibilidade do comprovante; PDFs até 2.5MB são lidos diretamente.
+ */
+export async function compactarComprovanteMobile(
+  file: File
+): Promise<{ url: string; nome: string }> {
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+
+  if (!isPdf && !isImage) {
+    throw new Error('Formato não suportado. Envie uma imagem (JPG, PNG) ou arquivo PDF.');
+  }
+
+  if (isPdf) {
+    if (file.size > 2.5 * 1024 * 1024) {
+      throw new Error('O PDF excede 2,5 MB. Se preferir, envie uma captura de tela (imagem) do comprovante.');
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve({ url: reader.result as string, nome: file.name });
+      reader.onerror = () => reject(new Error('Falha ao ler o arquivo PDF.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Não foi possível abrir a imagem selecionada.'));
+    reader.onload = () => {
+      const rawDataUrl = reader.result as string;
+      const img = new window.Image();
+      img.onerror = () => resolve({ url: rawDataUrl, nome: file.name });
+      img.onload = () => {
+        try {
+          const maxDim = 1280;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve({ url: rawDataUrl, nome: file.name });
+            return;
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.78);
+          resolve({ url: compressed, nome: file.name });
+        } catch {
+          resolve({ url: rawDataUrl, nome: file.name });
+        }
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+

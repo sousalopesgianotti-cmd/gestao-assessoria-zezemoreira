@@ -620,6 +620,44 @@
 * **Decisão:** Adicionada a constante compartilhada `instrucaoComprovante = 'Por gentileza, enviar o comprovante aqui nesse canal quando fizer, para atualização do sistema !'` em `buildWhatsAppMessage()` (`src/lib/utils.ts`), aplicada em todas as variações de cobrança (`prevencao_3d`, `dia_vencimento`, `msgVenceHoje` e `atraso_2d`/`msgAtraso`) — mantendo o modelo `'recibo'` pós-pagamento intacto.
 * **Consequências Positivas:** Comunicação padronizada em cobranças individuais, fila em lote, régua automática, atalhos do Painel Geral e prévia na tela `Conexão WhatsApp`.
 
+### 40. Portal Exclusivo do Atleta Mobile-First (Treinos + Mensalidades + Acesso Ativo) (Decision D44)
+* **Data:** 04/12/2026
+* **Contexto:** Necessidade de liberar acesso direto aos atletas pelo celular (Android e Apple iOS) restrito apenas ao **Calendário de Treinos** (com confirmação de presença ou aviso de ausência) e às **próprias Mensalidades** (consulta pendente/paga e upload de comprovante), bloqueando estritamente atletas inativos/trancados.
+* **Decisão:**
+  * **Login Unificado por Papel (`LoginView.tsx`, `AuthContext.tsx`, `storage.ts`):** Adicionada aba **"Área do Atleta"** aceitando CPF ou e-mail + senha inicial (6 primeiros dígitos do CPF), validando obrigatoriamente `atleta.status === 'ativo'`, com opção de alterar senha pessoal (`alterarSenhaAtleta`) e desconexão automática caso seja desativado.
+  * **Roteamento Isolado e Layout App Mobile (`src/app/page.tsx`, `src/app/layout.tsx`, `src/components/athlete-portal/AtletaPortalView.tsx`):** `viewport-fit=cover`, inputs >= 16px (sem auto-zoom no iOS Safari), alvos de toque >= 44px e barra inferior fixa no celular (`Treinos` | `Mensalidades`). Quando `papel === 'atleta'`, nenhum módulo administrativo é montado.
+  * **Presença Explícita & Sync (`TreinoPresencaModal.tsx`, `storage.ts`):** `TreinoEvento` ganhou `ausencias?: AusenciaTreino[]` e `definirPresencaAtleta()` (`'confirmado' | 'nao_vou' | null`), sincronizando `treinos` com Supabase (fallback *Local-First* caso a tabela ainda não exista). No Admin, o modal de chamada exibe separadamente confirmados e quem marcou `"Não poderão participar"`.
+  * **Comprovante em Análise & Compressão Mobile (`utils.ts`, `MensalidadesView.tsx`):** `compactarComprovanteMobile(file)` redimensiona fotos grandes do celular via `<canvas>` (max 1280px, JPEG 0.78) antes de chamar `enviarComprovanteAtleta()`. O comprovante fica com selo **`Comprovante em Análise`** no portal do atleta e **`Conferir Anexo (Enviado pelo atleta)`** em `Mensalidades & Cobranças` até o Administrador validar e dar baixa oficial.
+* **SQL Opcional para Tabela `treinos` no Supabase (para sincronização entre dispositivos diferentes):**
+  ```sql
+  CREATE TABLE IF NOT EXISTS public.treinos (
+    id TEXT PRIMARY KEY,
+    titulo TEXT NOT NULL,
+    subtitulo TEXT,
+    categoria TEXT NOT NULL,
+    data TEXT NOT NULL,
+    horario_inicio TEXT NOT NULL,
+    horario_termino TEXT,
+    local_nome TEXT NOT NULL,
+    endereco TEXT NOT NULL,
+    link_maps TEXT,
+    valor_entrada NUMERIC DEFAULT 0,
+    descricao_valor TEXT,
+    banner_url TEXT,
+    parceria TEXT,
+    observacoes TEXT,
+    vagas_limite INTEGER,
+    participantes JSONB DEFAULT '[]'::jsonb,
+    ausencias JSONB DEFAULT '[]'::jsonb,
+    status TEXT DEFAULT 'agendado',
+    criado_em TIMESTAMPTZ,
+    atualizado_em TIMESTAMPTZ
+  );
+  ALTER TABLE public.treinos ENABLE ROW LEVEL SECURITY;
+  CREATE POLICY "Permitir acesso anon treinos" ON public.treinos FOR ALL USING (true) WITH CHECK (true);
+  ```
+* **Consequências Positivas:** Experiência nativa em Android e iOS para atletas ativos com total proteção ao caixa real e isolamento absoluto das telas administrativas.
+
 
 
 

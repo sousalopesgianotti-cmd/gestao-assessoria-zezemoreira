@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { PrivacyProvider } from "@/context/PrivacyContext";
@@ -7,6 +7,12 @@ import { ThemeProvider } from "@/context/ThemeContext";
 export const metadata: Metadata = {
   title: "Assessoria Esportiva Zezé Moreira — Gestão de Atletas e Financeiro",
   description: "Portal administrativo de gestão de atletas, controle de mensalidades, comprovantes e régua automática de cobrança WhatsApp.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

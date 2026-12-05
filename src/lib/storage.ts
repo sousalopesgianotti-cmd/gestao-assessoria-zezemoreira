@@ -233,6 +233,26 @@ export const DataService = {
         // Tabela ainda opcional no Supabase
       }
 
+      // Sincroniza treinos do Supabase se a tabela estiver criada (mantém mais recente por atualizado_em)
+      try {
+        const resTreinos = await supabase.from('treinos').select('*');
+        if (resTreinos.data && resTreinos.data.length > 0) {
+          const locais = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+          const mapa = new Map<string, TreinoEvento>();
+          locais.forEach((t) => mapa.set(t.id, t));
+          resTreinos.data.forEach((remoto: any) => {
+            const local = mapa.get(remoto.id);
+            if (!local || (remoto.atualizado_em && (!local.atualizado_em || remoto.atualizado_em > local.atualizado_em))) {
+              mapa.set(remoto.id, remoto as TreinoEvento);
+            }
+          });
+          setStorageItem(STORAGE_KEYS.TREINOS, Array.from(mapa.values()));
+          alterou = true;
+        }
+      } catch (tErr) {
+        // Tabela treinos ainda opcional no Supabase
+      }
+
       return alterou;
     } catch (err) {
       console.warn('Sincronização em nuvem Supabase em background:', err);
@@ -670,6 +690,7 @@ export const DataService = {
     if (params.formaPagamento) mensalidade.forma_pagamento = params.formaPagamento;
     mensalidade.comprovante_url = params.comprovanteUrl || undefined;
     mensalidade.comprovante_nome = params.comprovanteNome || undefined;
+    mensalidade.comprovante_enviado_por_atleta = false;
     if (params.observacoes !== undefined) mensalidade.observacoes = params.observacoes;
 
     list[index] = mensalidade;
@@ -719,6 +740,8 @@ export const DataService = {
     list[index].data_pagamento = undefined;
     list[index].comprovante_url = undefined;
     list[index].comprovante_nome = undefined;
+    list[index].comprovante_enviado_por_atleta = false;
+    list[index].comprovante_enviado_em = undefined;
 
     setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
 
@@ -733,6 +756,53 @@ export const DataService = {
         if (error) console.error('Erro ao cancelar baixa no Supabase:', error);
       });
     }
+  },
+
+  enviarComprovanteAtleta(params: {
+    mensalidadeId: string;
+    atletaId: string;
+    comprovanteUrl: string;
+    comprovanteNome: string;
+  }): { success: boolean; message: string; mensalidade?: Mensalidade } {
+    const list = this.getMensalidades();
+    const index = list.findIndex((m) => m.id === params.mensalidadeId && m.atleta_id === params.atletaId);
+    if (index === -1) {
+      return { success: false, message: 'Mensalidade não localizada para este atleta.' };
+    }
+    if (list[index].status === 'pago') {
+      return { success: false, message: 'Esta mensalidade já consta como paga.' };
+    }
+
+    const agora = new Date().toISOString();
+    list[index] = {
+      ...list[index],
+      comprovante_url: params.comprovanteUrl,
+      comprovante_nome: params.comprovanteNome,
+      comprovante_enviado_por_atleta: true,
+      comprovante_enviado_em: agora,
+    };
+
+    setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
+
+    if (isSupabaseConfigured && supabase) {
+      Promise.resolve(
+        supabase
+          .from('mensalidades')
+          .update({
+            comprovante_url: params.comprovanteUrl,
+            comprovante_nome: params.comprovanteNome,
+          })
+          .eq('id', params.mensalidadeId)
+      ).catch((err: any) => {
+        console.warn('Erro ao sincronizar comprovante enviado pelo atleta:', err);
+      });
+    }
+
+    return {
+      success: true,
+      message: 'Comprovante enviado com sucesso! Aguarde a conferência da coordenação.',
+      mensalidade: list[index],
+    };
   },
 
   // --- DESPESAS ---
@@ -1086,10 +1156,12 @@ export const DataService = {
     }
 
     const usuarios = this.getUsuarios();
-    const user = usuarios.find(u => u.email.toLowerCase() === termo || u.nome.toLowerCase() === termo);
+    const user = usuarios.find(
+      u => u.papel === 'admin' && (u.email.toLowerCase() === termo || u.nome.toLowerCase() === termo)
+    );
 
     if (!user) {
-      return { success: false, message: 'Usuário ou e-mail não encontrado.' };
+      return { success: false, message: 'Usuário administrador ou e-mail não encontrado.' };
     }
 
     if (user.senha !== senha) {
@@ -1117,6 +1189,160 @@ export const DataService = {
       message: `Bem-vindo de volta, ${user.nome}!`,
       sessao,
     };
+  },
+
+  autenticarAtleta(
+    identificador: string,
+    senhaDigitada: string,
+    lembrar: boolean = false
+  ): { success: boolean; message: string; sessao?: SessaoUsuario } {
+    const termoRaw = (identificador || '').trim();
+    const termoLower = termoRaw.toLowerCase();
+    const termoDigits = termoRaw.replace(/\D/g, '');
+    const senha = (senhaDigitada || '').trim();
+
+    if (!termoRaw) {
+      return { success: false, message: 'Informe seu CPF ou e-mail cadastrado.' };
+    }
+    if (!senha) {
+      return { success: false, message: 'Informe sua senha de acesso (6 primeiros dígitos do CPF na 1ª vez).' };
+    }
+
+    const atletas = this.getAtletas();
+    const atleta = atletas.find((a) => {
+      const emailMatch = a.email && a.email.trim().toLowerCase() === termoLower;
+      const cpfDigits = (a.cpf || '').replace(/\D/g, '');
+      const cpfMatch = termoDigits.length >= 6 && cpfDigits === termoDigits;
+      return Boolean(emailMatch || cpfMatch);
+    });
+
+    if (!atleta) {
+      return { success: false, message: 'Atleta não localizado. Confira seu CPF ou e-mail cadastrado na assessoria.' };
+    }
+
+    if (atleta.status !== 'ativo') {
+      return {
+        success: false,
+        message: 'Acesso restrito a atletas ativos. Seu cadastro consta como inativo/trancado; procure a coordenação.',
+      };
+    }
+
+    const usuarios = this.getUsuarios();
+    const usuarioAtleta = usuarios.find(
+      (u) =>
+        u.papel === 'atleta' &&
+        (u.atleta_id === atleta.id ||
+          (atleta.matricula && u.matricula_atleta === atleta.matricula) ||
+          (atleta.email && u.email.toLowerCase() === atleta.email.toLowerCase()))
+    );
+
+    const cpfDigits = (atleta.cpf || '').replace(/\D/g, '');
+    const senhaPadraoInicial = cpfDigits.length >= 6 ? cpfDigits.slice(0, 6) : '';
+
+    if (usuarioAtleta) {
+      if (usuarioAtleta.senha !== senha) {
+        return { success: false, message: 'Senha incorreta. Confira sua senha pessoal ou procure a coordenação.' };
+      }
+    } else {
+      if (!senhaPadraoInicial) {
+        return {
+          success: false,
+          message: 'Seu cadastro está sem CPF completo para acesso inicial. Solicite atualização à coordenação.',
+        };
+      }
+      if (senha !== senhaPadraoInicial) {
+        return {
+          success: false,
+          message: 'Senha incorreta. No primeiro acesso, utilize os 6 primeiros dígitos do seu CPF.',
+        };
+      }
+    }
+
+    const usuarioSessao: Omit<Usuario, 'senha'> = {
+      id: usuarioAtleta?.id || `usr_atleta_${atleta.id}`,
+      email: atleta.email || cpfDigits,
+      nome: atleta.nome,
+      papel: 'atleta',
+      atleta_id: atleta.id,
+      matricula_atleta: atleta.matricula,
+    };
+
+    const sessao: SessaoUsuario = {
+      usuario: usuarioSessao,
+      token: `tok_atl_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+      lembrar,
+      autenticadoEm: new Date().toISOString(),
+    };
+
+    this.setSessao(sessao, lembrar);
+
+    return {
+      success: true,
+      message: `Bem-vindo(a), ${atleta.nome}!`,
+      sessao,
+    };
+  },
+
+  validarAtletaAtivoSessao(sessao: SessaoUsuario | null): Atleta | null {
+    if (!sessao || sessao.usuario.papel !== 'atleta') return null;
+    const atletas = this.getAtletas();
+    const atleta = atletas.find(
+      (a) =>
+        (sessao.usuario.atleta_id && a.id === sessao.usuario.atleta_id) ||
+        (sessao.usuario.matricula_atleta && a.matricula === sessao.usuario.matricula_atleta) ||
+        (sessao.usuario.email && a.email && a.email.toLowerCase() === sessao.usuario.email.toLowerCase())
+    );
+    if (!atleta || atleta.status !== 'ativo') return null;
+    return atleta;
+  },
+
+  alterarSenhaAtleta(
+    atletaId: string,
+    senhaAtual: string,
+    novaSenha: string
+  ): { success: boolean; message: string } {
+    const atletas = this.getAtletas();
+    const atleta = atletas.find((a) => a.id === atletaId);
+    if (!atleta || atleta.status !== 'ativo') {
+      return { success: false, message: 'Atleta ativo não localizado.' };
+    }
+
+    const atualTrim = (senhaAtual || '').trim();
+    const novaTrim = (novaSenha || '').trim();
+    if (novaTrim.length < 6) {
+      return { success: false, message: 'A nova senha deve possuir no mínimo 6 caracteres.' };
+    }
+
+    const usuarios = this.getUsuarios();
+    const existing = usuarios.find(
+      (u) =>
+        u.papel === 'atleta' &&
+        (u.atleta_id === atleta.id ||
+          (atleta.matricula && u.matricula_atleta === atleta.matricula))
+    );
+
+    const cpfDigits = (atleta.cpf || '').replace(/\D/g, '');
+    const senhaEsperada = existing ? existing.senha : cpfDigits.slice(0, 6);
+
+    if (!senhaEsperada || atualTrim !== senhaEsperada) {
+      return { success: false, message: 'A Senha Atual informada está incorreta.' };
+    }
+
+    const agora = new Date().toISOString();
+    const atualizado: Usuario = {
+      id: existing?.id || `usr_atleta_${atleta.id}`,
+      email: (atleta.email || cpfDigits || atleta.id).toLowerCase(),
+      senha: novaTrim,
+      nome: atleta.nome,
+      papel: 'atleta',
+      atleta_id: atleta.id,
+      matricula_atleta: atleta.matricula,
+      criado_em: existing?.criado_em || agora,
+      atualizado_em: agora,
+    };
+
+    this.saveUsuario(atualizado);
+    return { success: true, message: 'Sua senha pessoal foi atualizada com sucesso!' };
   },
 
   alterarCredenciaisAdmin(
@@ -1207,6 +1433,14 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.TREINOS, treinos);
   },
 
+  sincronizarTreinoSupabase(treino: TreinoEvento): void {
+    if (isSupabaseConfigured && supabase) {
+      Promise.resolve(supabase.from('treinos').upsert(treino)).catch((err: any) => {
+        console.warn('Sincronização opcional de treino no Supabase:', err);
+      });
+    }
+  },
+
   saveTreino(treino: TreinoEvento): TreinoEvento {
     const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
     const index = list.findIndex((t) => t.id === treino.id);
@@ -1225,6 +1459,7 @@ export const DataService = {
     }
 
     this.saveTreinos(list);
+    this.sincronizarTreinoSupabase(treinoAtualizado);
     return treinoAtualizado;
   },
 
@@ -1233,9 +1468,55 @@ export const DataService = {
     const novaLista = list.filter((t) => t.id !== id);
     if (novaLista.length !== list.length) {
       this.saveTreinos(novaLista);
+      if (isSupabaseConfigured && supabase) {
+        Promise.resolve(supabase.from('treinos').delete().eq('id', id)).catch((err: any) => {
+          console.warn('Exclusão opcional de treino no Supabase:', err);
+        });
+      }
       return true;
     }
     return false;
+  },
+
+  definirPresencaAtleta(
+    treinoId: string,
+    atleta: Atleta,
+    status: 'confirmado' | 'nao_vou' | null
+  ): TreinoEvento | null {
+    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    const treino = list.find((t) => t.id === treinoId);
+    if (!treino) return null;
+
+    const matchPessoa = (p: { atleta_id?: string; nome: string }) =>
+      (p.atleta_id && p.atleta_id === atleta.id) || p.nome.toLowerCase() === atleta.nome.toLowerCase();
+
+    const jaConfirmado = treino.participantes.find(matchPessoa);
+    treino.participantes = treino.participantes.filter((p) => !matchPessoa(p));
+    treino.ausencias = (treino.ausencias || []).filter((a) => !matchPessoa(a));
+
+    const agora = new Date().toISOString();
+    if (status === 'confirmado') {
+      treino.participantes.push({
+        atleta_id: atleta.id,
+        nome: atleta.nome,
+        whatsapp: atleta.whatsapp,
+        is_convidado: false,
+        entrada_paga: jaConfirmado ? jaConfirmado.entrada_paga : treino.valor_entrada === 0,
+        data_confirmacao: agora,
+      });
+    } else if (status === 'nao_vou') {
+      treino.ausencias.push({
+        atleta_id: atleta.id,
+        nome: atleta.nome,
+        whatsapp: atleta.whatsapp,
+        data_resposta: agora,
+      });
+    }
+
+    treino.atualizado_em = agora;
+    this.saveTreinos(list);
+    this.sincronizarTreinoSupabase(treino);
+    return treino;
   },
 
   togglePresencaAtleta(treinoId: string, atleta: Atleta): TreinoEvento | null {
@@ -1251,7 +1532,10 @@ export const DataService = {
       // Remove presença
       treino.participantes.splice(index, 1);
     } else {
-      // Adiciona presença
+      // Remove eventual ausência anterior e adiciona presença
+      treino.ausencias = (treino.ausencias || []).filter(
+        (a) => !(a.atleta_id && a.atleta_id === atleta.id) && a.nome.toLowerCase() !== atleta.nome.toLowerCase()
+      );
       treino.participantes.push({
         atleta_id: atleta.id,
         nome: atleta.nome,
@@ -1264,6 +1548,7 @@ export const DataService = {
 
     treino.atualizado_em = new Date().toISOString();
     this.saveTreinos(list);
+    this.sincronizarTreinoSupabase(treino);
     return treino;
   },
 
@@ -1279,6 +1564,7 @@ export const DataService = {
       participante.entrada_paga = !participante.entrada_paga;
       treino.atualizado_em = new Date().toISOString();
       this.saveTreinos(list);
+      this.sincronizarTreinoSupabase(treino);
       return treino;
     }
     return null;
@@ -1302,6 +1588,7 @@ export const DataService = {
       });
       treino.atualizado_em = new Date().toISOString();
       this.saveTreinos(list);
+      this.sincronizarTreinoSupabase(treino);
       return treino;
     }
     return null;
@@ -1320,6 +1607,7 @@ export const DataService = {
     if (treino.participantes.length !== inicialLen) {
       treino.atualizado_em = new Date().toISOString();
       this.saveTreinos(list);
+      this.sincronizarTreinoSupabase(treino);
       return treino;
     }
     return null;

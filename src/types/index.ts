@@ -60,6 +60,8 @@ export interface Mensalidade {
   data_pagamento?: string;
   comprovante_url?: string;
   comprovante_nome?: string;
+  comprovante_enviado_por_atleta?: boolean;
+  comprovante_enviado_em?: string;
   forma_pagamento?: string;
   observacoes?: string;
   created_at?: string;
@@ -126,6 +128,7 @@ export interface Usuario {
   senha: string;
   nome: string;
   papel: PapelUsuario;
+  atleta_id?: string;
   matricula_atleta?: number;
   avatar_url?: string;
   criado_em?: string;
@@ -153,6 +156,13 @@ export interface ParticipanteTreino {
   data_confirmacao: string;
 }
 
+export interface AusenciaTreino {
+  atleta_id?: string;
+  nome: string;
+  whatsapp?: string;
+  data_resposta: string;
+}
+
 export interface TreinoEvento {
   id: string;
   titulo: string;
@@ -171,6 +181,7 @@ export interface TreinoEvento {
   observacoes?: string;
   vagas_limite?: number;
   participantes: ParticipanteTreino[];
+  ausencias?: AusenciaTreino[];
   status: 'agendado' | 'em_andamento' | 'concluido' | 'cancelado';
   criado_em: string;
   atualizado_em: string;

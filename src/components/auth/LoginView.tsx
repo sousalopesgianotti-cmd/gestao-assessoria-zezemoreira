@@ -12,28 +12,30 @@ import {
   Waves, 
   ShieldCheck, 
   HelpCircle,
-  ArrowRight
+  ArrowRight,
+  Users
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { DataService } from '@/lib/storage';
 
 export function LoginView() {
-  const { login } = useAuth();
+  const { login, loginAtleta } = useAuth();
+  const [perfilAcesso, setPerfilAcesso] = useState<'atleta' | 'admin'>('atleta');
 
   // Estados dos inputs (inicializam vazios ou carregam se memorizados com 'Lembrar de mim')
   const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [lembrar, setLembrar] = useState(false);
 
-  // Carrega credenciais memorizadas se a opção 'Lembrar de mim' tiver sido selecionada anteriormente
+  // Carrega credenciais memorizadas apenas quando estiver na aba Administrador
   useEffect(() => {
     const lembradas = DataService.getCredenciaisLembradas();
-    if (lembradas && lembradas.lembrar) {
+    if (lembradas && lembradas.lembrar && perfilAcesso === 'admin') {
       setUsuario(lembradas.usuario || '');
       setSenha(lembradas.senha || '');
       setLembrar(true);
     }
-  }, []);
+  }, [perfilAcesso]);
 
   // Visibilidade da senha e detecção de Caps Lock
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -51,12 +53,26 @@ export function LoginView() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleTrocarPerfil = (novoPerfil: 'atleta' | 'admin') => {
+    setPerfilAcesso(novoPerfil);
+    setErro(null);
+    if (novoPerfil === 'atleta') {
+      setUsuario('');
+      setSenha('');
+      setLembrar(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
 
     if (!usuario.trim()) {
-      setErro('Por favor, digite seu e-mail ou usuário de acesso.');
+      setErro(
+        perfilAcesso === 'atleta'
+          ? 'Por favor, informe seu CPF ou e-mail cadastrado.'
+          : 'Por favor, digite seu e-mail ou usuário de acesso.'
+      );
       return;
     }
 
@@ -67,14 +83,25 @@ export function LoginView() {
 
     setIsSubmetendo(true);
 
-    // Pequeno delay visual para feedback tátil suave
+    // Sincroniza dados com Supabase em novos dispositivos móveis antes de autenticar o atleta
+    if (perfilAcesso === 'atleta') {
+      try {
+        await DataService.sincronizarComSupabase();
+      } catch {
+        // Fallback Local-First mantido caso offline
+      }
+    }
+
     setTimeout(() => {
-      const res = login(usuario, senha, lembrar);
+      const res =
+        perfilAcesso === 'atleta'
+          ? loginAtleta(usuario, senha, lembrar)
+          : login(usuario, senha, lembrar);
       if (!res.success) {
         setErro(res.message);
         setIsSubmetendo(false);
       }
-    }, 350);
+    }, 250);
   };
 
   return (
@@ -125,16 +152,45 @@ export function LoginView() {
             </div>
 
             <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-1">
-              Portal de Gestão
+              {perfilAcesso === 'atleta' ? 'Portal do Atleta' : 'Portal de Gestão'}
             </h1>
             <p className="text-xs text-slate-400 max-w-xs mt-0.5">
               Assessoria Esportiva Zezé Moreira • Desde 1990
             </p>
           </div>
 
+          {/* Seletor de Perfil (Área do Atleta vs Administrador) */}
+          <div className="mt-5 grid grid-cols-2 gap-1.5 p-1 bg-slate-950/80 border border-slate-800 rounded-2xl">
+            <button
+              type="button"
+              onClick={() => handleTrocarPerfil('atleta')}
+              className={`min-h-[42px] py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                perfilAcesso === 'atleta'
+                  ? 'bg-emerald-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Área do Atleta</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTrocarPerfil('admin')}
+              className={`min-h-[42px] py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                perfilAcesso === 'admin'
+                  ? 'bg-slate-800 text-white border border-slate-700 shadow-md'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Administrador</span>
+            </button>
+          </div>
+
           {/* Alerta de Erro */}
           {erro && (
-            <div className="mt-5 p-3.5 rounded-2xl bg-rose-950/80 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5 animate-shake">
+            <div className="mt-4 p-3.5 rounded-2xl bg-rose-950/80 border border-rose-500/40 text-rose-200 text-xs flex items-start gap-2.5 animate-shake">
               <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
               <div className="leading-relaxed font-medium">
                 {erro}
@@ -143,12 +199,12 @@ export function LoginView() {
           )}
 
           {/* Formulário de Acesso */}
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4" autoComplete="off">
+          <form onSubmit={handleSubmit} className="mt-5 space-y-4" autoComplete="off">
             
-            {/* Campo Usuário / E-mail */}
+            {/* Campo Usuário / E-mail ou CPF */}
             <div>
               <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-1.5">
-                Usuário / E-mail
+                {perfilAcesso === 'atleta' ? 'CPF ou E-mail Cadastrado' : 'Usuário / E-mail'}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -161,8 +217,8 @@ export function LoginView() {
                   onKeyDown={handleVerificarCapsLock}
                   onKeyUp={handleVerificarCapsLock}
                   autoComplete="off"
-                  placeholder="Usuário"
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-950/70 border border-slate-700/80 rounded-xl text-sm font-medium text-white placeholder:text-slate-500 focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
+                  placeholder={perfilAcesso === 'atleta' ? '000.000.000-00 ou e-mail' : 'Usuário'}
+                  className="w-full pl-10 pr-4 py-3 sm:py-2.5 bg-slate-950/70 border border-slate-700/80 rounded-xl text-base sm:text-sm font-medium text-white placeholder:text-slate-500 focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
                 />
               </div>
             </div>
@@ -179,7 +235,7 @@ export function LoginView() {
                   className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 hover:underline flex items-center gap-1"
                 >
                   <HelpCircle className="w-3 h-3" />
-                  Esqueceu a senha?
+                  {perfilAcesso === 'atleta' ? '1º acesso / Ajuda' : 'Esqueceu a senha?'}
                 </button>
               </div>
 
@@ -194,8 +250,8 @@ export function LoginView() {
                   onKeyDown={handleVerificarCapsLock}
                   onKeyUp={handleVerificarCapsLock}
                   autoComplete="new-password"
-                  placeholder="Digite sua senha"
-                  className="w-full pl-10 pr-11 py-2.5 bg-slate-950/70 border border-slate-700/80 rounded-xl text-sm font-medium text-white placeholder:text-slate-500 focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
+                  placeholder={perfilAcesso === 'atleta' ? '6 primeiros dígitos do CPF (1ª vez)' : 'Digite sua senha'}
+                  className="w-full pl-10 pr-11 py-3 sm:py-2.5 bg-slate-950/70 border border-slate-700/80 rounded-xl text-base sm:text-sm font-medium text-white placeholder:text-slate-500 focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all shadow-inner"
                 />
                 <button
                   type="button"
@@ -284,19 +340,39 @@ export function LoginView() {
             <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-400 flex items-center justify-center mb-3">
               <ShieldCheck className="w-5 h-5" />
             </div>
-            <h3 className="text-base font-bold text-white">
-              Recuperação de Credenciais
-            </h3>
-            <p className="text-xs text-slate-300 mt-2 leading-relaxed">
-              O acesso inicial de Administrador padrão foi provisionado como:
-            </p>
-            <div className="mt-3 p-3 bg-slate-950/80 rounded-xl border border-slate-800 text-xs font-mono space-y-1">
-              <div><strong className="text-slate-400">Usuário:</strong> <span className="text-emerald-400 select-all">andre_lopes2003@yahoo.com.br</span></div>
-              <div><strong className="text-slate-400">Senha Padrão:</strong> <span className="text-emerald-400 select-all">Diplomata9864!</span></div>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-3 leading-relaxed">
-              Após entrar, você pode alterar seu e-mail e definir uma nova senha personalizada a qualquer momento através do menu de perfil na barra lateral.
-            </p>
+            {perfilAcesso === 'atleta' ? (
+              <>
+                <h3 className="text-base font-bold text-white">
+                  Primeiro Acesso do Atleta
+                </h3>
+                <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+                  Apenas atletas com cadastro <strong>ATIVO</strong> podem acessar pelo celular ou computador:
+                </p>
+                <div className="mt-3 p-3 bg-slate-950/80 rounded-xl border border-slate-800 text-xs space-y-1.5">
+                  <div><strong className="text-slate-400">Login:</strong> <span className="text-emerald-400">Seu CPF ou e-mail cadastrado</span></div>
+                  <div><strong className="text-slate-400">1ª Senha:</strong> <span className="text-emerald-400">6 primeiros dígitos do seu CPF</span></div>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-3 leading-relaxed">
+                  Após entrar, você pode definir sua própria senha pessoal clicando no botão <strong>Senha</strong> no topo da tela.
+                </p>
+              </>
+            ) : (
+              <>
+                <h3 className="text-base font-bold text-white">
+                  Recuperação de Credenciais
+                </h3>
+                <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+                  O acesso inicial de Administrador padrão foi provisionado como:
+                </p>
+                <div className="mt-3 p-3 bg-slate-950/80 rounded-xl border border-slate-800 text-xs font-mono space-y-1">
+                  <div><strong className="text-slate-400">Usuário:</strong> <span className="text-emerald-400 select-all">andre_lopes2003@yahoo.com.br</span></div>
+                  <div><strong className="text-slate-400">Senha Padrão:</strong> <span className="text-emerald-400 select-all">Diplomata9864!</span></div>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-3 leading-relaxed">
+                  Após entrar, você pode alterar seu e-mail e definir uma nova senha personalizada a qualquer momento através do menu de perfil na barra lateral.
+                </p>
+              </>
+            )}
             <button
               type="button"
               onClick={() => setModalAjudaAberto(false)}

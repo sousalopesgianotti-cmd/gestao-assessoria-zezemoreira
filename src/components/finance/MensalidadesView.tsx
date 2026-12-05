@@ -493,13 +493,24 @@ export function MensalidadesView({
                       {/* Comprovante */}
                       <td className="py-3.5 px-4">
                         {m.comprovante_url ? (
-                          <button
-                            onClick={() => setMensalidadeParaComprovante(m)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-semibold text-[11px] border border-emerald-200 transition-colors"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            Ver Anexo
-                          </button>
+                          <div className="flex flex-col items-start gap-1">
+                            <button
+                              onClick={() => setMensalidadeParaComprovante(m)}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold text-[11px] border transition-colors ${
+                                m.status !== 'pago'
+                                  ? 'text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border-cyan-300'
+                                  : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
+                              }`}
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              {m.status !== 'pago' ? 'Conferir Anexo' : 'Ver Anexo'}
+                            </button>
+                            {m.status !== 'pago' && (
+                              <span className="text-[10px] font-bold text-cyan-700">
+                                Enviado pelo atleta
+                              </span>
+                            )}
+                          </div>
                         ) : m.status === 'pago' ? (
                           <span className="text-[10px] text-slate-400">Sem anexo</span>
                         ) : (

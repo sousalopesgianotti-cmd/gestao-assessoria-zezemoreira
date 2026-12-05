@@ -261,6 +261,26 @@ export function TreinoPresencaModal({
                 </div>
               )}
 
+              {/* Lista de Atletas que marcaram "Não Vou" */}
+              {(treino.ausencias || []).length > 0 && (
+                <div className="p-3.5 bg-rose-50/70 rounded-2xl border border-rose-200/80 space-y-2">
+                  <h4 className="text-xs font-bold text-rose-800 flex items-center gap-1.5">
+                    <AlertCircle className="w-4 h-4 text-rose-600" />
+                    Não poderão participar ({(treino.ausencias || []).length})
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(treino.ausencias || []).map((a, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-rose-200 text-[11px] font-semibold text-rose-800"
+                      >
+                        {a.nome}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Box para Adicionar Convidado Avulso */}
               <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200">
                 <h4 className="text-xs font-bold text-slate-800 mb-2 flex items-center gap-1.5">

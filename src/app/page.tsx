@@ -15,13 +15,14 @@ import { BaixaModal } from '@/components/finance/BaixaModal';
 import { AthleteCardModal } from '@/components/athletes/AthleteCardModal';
 import { LoginView } from '@/components/auth/LoginView';
 import { AlterarCredenciaisModal } from '@/components/auth/AlterarCredenciaisModal';
+import { AtletaPortalView } from '@/components/athlete-portal/AtletaPortalView';
 import { useAuth } from '@/context/AuthContext';
 import { DataService, DEFAULT_PIX_CONFIG } from '@/lib/storage';
 import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura, TreinoEvento } from '@/types';
 import { buildWhatsAppMessage, calcularItensVarreduraRegua, compareNamesAlphabetically } from '@/lib/utils';
 
 export default function Home() {
-  const { isAuthenticated, isLoading, usuario, logout } = useAuth();
+  const { sessao, isAuthenticated, isLoading, usuario, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
   const [isAlterarCredenciaisOpen, setIsAlterarCredenciaisOpen] = useState<boolean>(false);
   
@@ -47,6 +48,7 @@ export default function Home() {
   const [atletas, setAtletas] = useState<Atleta[]>([]);
   const [treinos, setTreinos] = useState<TreinoEvento[]>([]);
   const [mensalidades, setMensalidades] = useState<Mensalidade[]>([]);
+  const [todasMensalidades, setTodasMensalidades] = useState<Mensalidade[]>([]);
   const [despesas, setDespesas] = useState<Despesa[]>([]);
   const [despesasViewList, setDespesasViewList] = useState<Despesa[]>([]);
   const [disparos, setDisparos] = useState<DisparoWhatsApp[]>([]);
@@ -101,6 +103,7 @@ export default function Home() {
     const atl = DataService.getAtletas().sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
     const tr = DataService.getTreinos();
     const mens = DataService.getMensalidades(mesAlvo, anoAlvo).sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
+    const mensTodas = DataService.getMensalidades();
     const desp = DataService.getDespesas(mesCaixaAlvo, anoCaixaAlvo);
     const despView = DataService.getDespesas(mesDespAlvo, anoDespAlvo);
     const disp = DataService.getDisparos();
@@ -112,6 +115,7 @@ export default function Home() {
     setAtletas(atl);
     setTreinos(tr);
     setMensalidades(mens);
+    setTodasMensalidades(mensTodas);
     setDespesas(desp);
     setDespesasViewList(despView);
     setDisparos(disp);
@@ -328,6 +332,23 @@ export default function Home() {
 
   if (!isAuthenticated) {
     return <LoginView />;
+  }
+
+  // Isolamento estrito por papel: Atleta Ativo vê exclusivamente o Portal do Atleta Mobile-First
+  if (sessao?.usuario?.papel === 'atleta') {
+    const atletaLogado = DataService.validarAtletaAtivoSessao(sessao);
+    if (!atletaLogado) {
+      return <LoginView />;
+    }
+    return (
+      <AtletaPortalView
+        atleta={atletaLogado}
+        treinos={treinos}
+        mensalidades={todasMensalidades}
+        pixConfig={pixConfig}
+        onReloadData={() => loadData()}
+      />
+    );
   }
 
   return (
