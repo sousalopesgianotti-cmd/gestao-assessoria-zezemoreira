@@ -107,6 +107,58 @@ export function AtletaPortalView({
     [minhasMensalidades]
   );
 
+  const anosDisponiveis = useMemo(() => {
+    const anos = new Set<number>([2026, 2027, 2028]);
+    treinos.forEach((t) => {
+      const ano = Number(t.data.split('-')[0]);
+      if (!isNaN(ano) && ano >= 2026) anos.add(ano);
+    });
+    return Array.from(anos).sort((a, b) => a - b);
+  }, [treinos]);
+
+  const handleSelecionarAno = (novoAno: number) => {
+    setAnoFiltro(novoAno);
+    if (novoAno !== anoFiltro) {
+      setMesFiltro(0);
+    }
+  };
+
+  const handleMesAnterior = () => {
+    if (mesFiltro === 0) {
+      setMesFiltro(12);
+      return;
+    }
+    if (mesFiltro === 1) {
+      const idxAtual = anosDisponiveis.indexOf(anoFiltro);
+      if (idxAtual > 0) {
+        setAnoFiltro(anosDisponiveis[idxAtual - 1]);
+        setMesFiltro(12);
+      } else {
+        setMesFiltro(0);
+      }
+      return;
+    }
+    setMesFiltro(mesFiltro - 1);
+  };
+
+  const handleProximoMes = () => {
+    if (mesFiltro === 0) {
+      setMesFiltro(1);
+      return;
+    }
+    if (mesFiltro === 12) {
+      const idxAtual = anosDisponiveis.indexOf(anoFiltro);
+      if (idxAtual >= 0 && idxAtual < anosDisponiveis.length - 1) {
+        setAnoFiltro(anosDisponiveis[idxAtual + 1]);
+        setMesFiltro(1);
+      } else {
+        setMesFiltro(0);
+      }
+      return;
+    }
+    setMesFiltro(mesFiltro + 1);
+  };
+
   // Treinos filtrados e ordenados
   const treinosFiltrados = useMemo(() => {
     return treinos
@@ -343,26 +395,62 @@ export function AtletaPortalView({
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => setMesFiltro((m) => (m === 0 ? 12 : m === 1 ? 0 : m - 1))}
-                    className="p-2 hover:bg-white rounded-lg transition-colors cursor-pointer"
-                    aria-label="Mês anterior"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="px-2 min-w-[115px] text-center">
-                    {MESES_NOMES[mesFiltro]} {anoFiltro}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setMesFiltro((m) => (m === 12 ? 0 : m + 1))}
-                    className="p-2 hover:bg-white rounded-lg transition-colors cursor-pointer"
-                    aria-label="Próximo mês"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Seletor Direto de Ano (2026 / 2027 / 2028) */}
+                  <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                    {anosDisponiveis.map((ano) => (
+                      <button
+                        key={ano}
+                        type="button"
+                        onClick={() => handleSelecionarAno(ano)}
+                        className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer min-h-[36px] ${
+                          anoFiltro === ano
+                            ? 'bg-slate-900 text-white shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {ano}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Navegação Contínua de Mês + Ano Inteiro */}
+                  <div className="flex items-center justify-between gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold text-slate-700 flex-1 sm:flex-none">
+                    <button
+                      type="button"
+                      onClick={handleMesAnterior}
+                      className="p-2 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                      aria-label="Mês anterior"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMesFiltro(0)}
+                      title="Clique para visualizar o ano inteiro"
+                      className="px-2 min-w-[115px] text-center hover:text-emerald-700 cursor-pointer"
+                    >
+                      {MESES_NOMES[mesFiltro]} {anoFiltro}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleProximoMes}
+                      className="p-2 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                      aria-label="Próximo mês"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {mesFiltro !== 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setMesFiltro(0)}
+                      className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-colors cursor-pointer min-h-[38px]"
+                    >
+                      Ano Inteiro
+                    </button>
+                  )}
                 </div>
               </div>
 

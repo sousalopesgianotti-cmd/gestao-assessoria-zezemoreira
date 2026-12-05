@@ -658,6 +658,12 @@
   ```
 * **Consequências Positivas:** Experiência nativa em Android e iOS para atletas ativos com total proteção ao caixa real e isolamento absoluto das telas administrativas.
 
+### 41. Navegação de Anos (2026 / 2027 / 2028) na Agenda do Portal do Atleta (Decision D45)
+* **Data:** 04/12/2026
+* **Contexto:** Na `Agenda de Treinos & Provas` do Portal do Atleta (`AtletaPortalView.tsx`), o filtro ficava travado em `anoFiltro = 2026` e as setas `< >` apenas giravam os meses dentro de 2026, impedindo os atletas de visualizarem os treinos cadastrados para `2027` e anos seguintes.
+* **Decisão:** Adicionados seletores diretos de ano (`anosDisponiveis`: `2026`, `2027`, `2028` + anos detectados nos treinos), botão rápido **`Ano Inteiro`** (`mesFiltro = 0`) ao alternar de ano, e avanço/retrocesso contínuo pelas setas `< >` entre `Dezembro 2026` e `Janeiro 2027`.
+* **Consequências Positivas:** Atletas visualizam imediatamente a temporada 2027 em 1 toque no celular ou computador e navegam continuamente entre anos.
+
 
 
 
