@@ -31,7 +31,8 @@ export function PixConfigModal({
       setErro(null);
       setSucesso(false);
     }
-  }, [isOpen, currentConfig]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

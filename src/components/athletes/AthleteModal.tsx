@@ -76,6 +76,7 @@ export function AthleteModal({
   }, [dataNascimento]);
 
   useEffect(() => {
+    if (!isOpen) return;
     setErroDuplicidade(null);
     if (athleteToEdit) {
       setNome(athleteToEdit.nome);
@@ -98,7 +99,7 @@ export function AthleteModal({
       setTipoSanguineo(athleteToEdit.tipo_sanguineo || '');
       setObservacoesMedicas(athleteToEdit.observacoes_medicas || '');
     } else {
-      // Defaults para novo atleta
+      // Defaults para novo atleta (executado apenas na abertura do modal ou troca de atleta)
       setNome('');
       setCpf('');
       setEmail('');
@@ -122,7 +123,16 @@ export function AthleteModal({
       setTipoSanguineo('');
       setObservacoesMedicas('');
     }
-  }, [athleteToEdit, planos, isOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, athleteToEdit?.id]);
+
+  // Se planos carregarem depois sem nenhum plano ainda selecionado no modo Novo Atleta
+  useEffect(() => {
+    if (isOpen && !athleteToEdit && !planoId && planos.length > 0) {
+      setPlanoId(planos[0].id);
+      setValorMensalidade(planos[0].valor_base);
+    }
+  }, [isOpen, athleteToEdit, planoId, planos]);
 
   if (!isOpen) return null;
 

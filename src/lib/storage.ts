@@ -49,6 +49,21 @@ function getStorageItem<T>(key: string, defaultValue: T): T {
 
 let isHydratingFromCloud = false;
 
+function writeStorageIfChanged<T>(key: string, value: T): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const serialized = JSON.stringify(value);
+    if (localStorage.getItem(key) === serialized) {
+      return false;
+    }
+    localStorage.setItem(key, serialized);
+    return true;
+  } catch (error) {
+    console.error(`Erro ao sincronizar localStorage ${key}:`, error);
+    return false;
+  }
+}
+
 function setStorageItem<T>(key: string, value: T, silent = false): boolean {
   if (typeof window === 'undefined') return false;
   try {
@@ -344,29 +359,33 @@ export const DataService = {
 
       const rowPix = configRows.find((c: any) => c.chave === 'pix_config');
       if (rowPix?.valor && rowPix.valor.chave && rowPix.valor.titular) {
-        setStorageItem(STORAGE_KEYS.PIX_CONFIG, rowPix.valor as PixConfig, true);
-        alterou = true;
+        if (writeStorageIfChanged(STORAGE_KEYS.PIX_CONFIG, rowPix.valor as PixConfig)) {
+          alterou = true;
+        }
       }
 
       if (resAtletas.data && resAtletas.data.length > 0) {
         const sortedAtletas = [...resAtletas.data].sort((a: any, b: any) => 
           compareNamesAlphabetically(a.nome, b.nome)
         );
-        setStorageItem(STORAGE_KEYS.ATLETAS, sortedAtletas, true);
+        if (writeStorageIfChanged(STORAGE_KEYS.ATLETAS, sortedAtletas)) {
+          alterou = true;
+        }
         const maxMat = resAtletas.data.reduce((max: number, a: any) => Math.max(max, a.matricula || 0), 0);
-        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, Math.max(maxMat, 37), true);
-        alterou = true;
+        writeStorageIfChanged(STORAGE_KEYS.MAX_MATRICULA, Math.max(maxMat, 37));
       }
       if (resPlanos.data && resPlanos.data.length > 0) {
-        setStorageItem(STORAGE_KEYS.PLANOS, resPlanos.data, true);
-        alterou = true;
+        if (writeStorageIfChanged(STORAGE_KEYS.PLANOS, resPlanos.data)) {
+          alterou = true;
+        }
       }
       if (resMensalidades.data && resMensalidades.data.length > 0) {
         const sortedMens = [...resMensalidades.data]
           .filter((m: any) => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia))
           .sort((a: any, b: any) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
-        setStorageItem(STORAGE_KEYS.MENSALIDADES, sortedMens, true);
-        alterou = true;
+        if (writeStorageIfChanged(STORAGE_KEYS.MENSALIDADES, sortedMens)) {
+          alterou = true;
+        }
       }
       if (resDespesas.data && resDespesas.data.length > 0) {
         const locais = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
@@ -387,16 +406,18 @@ export const DataService = {
 
         const merged = Array.from(mapa.values());
         const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(merged);
-        setStorageItem(STORAGE_KEYS.DESPESAS, despesasSanitizadas, true);
-        alterou = true;
+        if (writeStorageIfChanged(STORAGE_KEYS.DESPESAS, despesasSanitizadas)) {
+          alterou = true;
+        }
       }
 
       // Sincroniza usuários do Supabase se a tabela estiver criada
       try {
         const resUsuarios = await supabase.from('usuarios').select('*');
         if (resUsuarios.data && resUsuarios.data.length > 0) {
-          setStorageItem(STORAGE_KEYS.USUARIOS, resUsuarios.data, true);
-          alterou = true;
+          if (writeStorageIfChanged(STORAGE_KEYS.USUARIOS, resUsuarios.data)) {
+            alterou = true;
+          }
         }
       } catch (uErr) {
         // Tabela ainda opcional no Supabase
@@ -415,8 +436,9 @@ export const DataService = {
               mapa.set(remoto.id, remoto as TreinoEvento);
             }
           });
-          setStorageItem(STORAGE_KEYS.TREINOS, Array.from(mapa.values()), true);
-          alterou = true;
+          if (writeStorageIfChanged(STORAGE_KEYS.TREINOS, Array.from(mapa.values()))) {
+            alterou = true;
+          }
         }
       } catch (tErr) {
         // Tabela treinos ainda opcional no Supabase
