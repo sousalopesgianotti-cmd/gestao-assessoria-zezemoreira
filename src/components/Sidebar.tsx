@@ -212,14 +212,14 @@ export function Sidebar({
 
       {/* WhatsApp Quick Status & Pix */}
       <div className="p-2.5 mx-3 mb-2 bg-slate-800/70 rounded-xl border border-slate-700/60 shrink-0">
-        <div className="flex items-center justify-between mb-1">
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-200 font-semibold">
-            <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Disparador WhatsApp</span>
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-200 font-semibold whitespace-nowrap min-w-0">
+            <Smartphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <span className="truncate">WhatsApp</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-mono text-slate-400">11 95304-7051</span>
-            <span className="flex h-2 w-2 relative">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap">11 95304-7051</span>
+            <span className="flex h-2 w-2 relative shrink-0">
               {whatsAppConectado && (
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               )}

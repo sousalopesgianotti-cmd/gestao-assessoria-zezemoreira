@@ -47,7 +47,9 @@ function getStorageItem<T>(key: string, defaultValue: T): T {
   }
 }
 
-function setStorageItem<T>(key: string, value: T): boolean {
+let isHydratingFromCloud = false;
+
+function setStorageItem<T>(key: string, value: T, silent = false): boolean {
   if (typeof window === 'undefined') return false;
   try {
     const serialized = JSON.stringify(value);
@@ -56,7 +58,9 @@ function setStorageItem<T>(key: string, value: T): boolean {
       return true; // Previne qualquer loop recursivo se o dado for idêntico
     }
     localStorage.setItem(key, serialized);
-    window.dispatchEvent(new Event('zeze_storage_updated'));
+    if (!silent) {
+      window.dispatchEvent(new Event('zeze_storage_updated'));
+    }
     return true;
   } catch (error: any) {
     console.error(`Erro ao salvar localStorage ${key}:`, error);
@@ -304,6 +308,7 @@ export const DataService = {
   // --- SINCRONIZAÇÃO EM NUVEM (SUPABASE) ---
   async sincronizarComSupabase(): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
+    isHydratingFromCloud = true;
     try {
       const [resAtletas, resPlanos, resMensalidades, resDespesas] = await Promise.all([
         supabase.from('atletas').select('*').order('matricula', { ascending: true }),
@@ -339,7 +344,7 @@ export const DataService = {
 
       const rowPix = configRows.find((c: any) => c.chave === 'pix_config');
       if (rowPix?.valor && rowPix.valor.chave && rowPix.valor.titular) {
-        setStorageItem(STORAGE_KEYS.PIX_CONFIG, rowPix.valor as PixConfig);
+        setStorageItem(STORAGE_KEYS.PIX_CONFIG, rowPix.valor as PixConfig, true);
         alterou = true;
       }
 
@@ -347,20 +352,20 @@ export const DataService = {
         const sortedAtletas = [...resAtletas.data].sort((a: any, b: any) => 
           compareNamesAlphabetically(a.nome, b.nome)
         );
-        setStorageItem(STORAGE_KEYS.ATLETAS, sortedAtletas);
+        setStorageItem(STORAGE_KEYS.ATLETAS, sortedAtletas, true);
         const maxMat = resAtletas.data.reduce((max: number, a: any) => Math.max(max, a.matricula || 0), 0);
-        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, Math.max(maxMat, 37));
+        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, Math.max(maxMat, 37), true);
         alterou = true;
       }
       if (resPlanos.data && resPlanos.data.length > 0) {
-        setStorageItem(STORAGE_KEYS.PLANOS, resPlanos.data);
+        setStorageItem(STORAGE_KEYS.PLANOS, resPlanos.data, true);
         alterou = true;
       }
       if (resMensalidades.data && resMensalidades.data.length > 0) {
         const sortedMens = [...resMensalidades.data]
           .filter((m: any) => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia))
           .sort((a: any, b: any) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
-        setStorageItem(STORAGE_KEYS.MENSALIDADES, sortedMens);
+        setStorageItem(STORAGE_KEYS.MENSALIDADES, sortedMens, true);
         alterou = true;
       }
       if (resDespesas.data && resDespesas.data.length > 0) {
@@ -382,7 +387,7 @@ export const DataService = {
 
         const merged = Array.from(mapa.values());
         const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(merged);
-        setStorageItem(STORAGE_KEYS.DESPESAS, despesasSanitizadas);
+        setStorageItem(STORAGE_KEYS.DESPESAS, despesasSanitizadas, true);
         alterou = true;
       }
 
@@ -390,7 +395,7 @@ export const DataService = {
       try {
         const resUsuarios = await supabase.from('usuarios').select('*');
         if (resUsuarios.data && resUsuarios.data.length > 0) {
-          setStorageItem(STORAGE_KEYS.USUARIOS, resUsuarios.data);
+          setStorageItem(STORAGE_KEYS.USUARIOS, resUsuarios.data, true);
           alterou = true;
         }
       } catch (uErr) {
@@ -410,17 +415,23 @@ export const DataService = {
               mapa.set(remoto.id, remoto as TreinoEvento);
             }
           });
-          setStorageItem(STORAGE_KEYS.TREINOS, Array.from(mapa.values()));
+          setStorageItem(STORAGE_KEYS.TREINOS, Array.from(mapa.values()), true);
           alterou = true;
         }
       } catch (tErr) {
         // Tabela treinos ainda opcional no Supabase
       }
 
+      if (alterou && typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('zeze_storage_updated'));
+      }
+
       return alterou;
     } catch (err) {
       console.warn('Sincronização em nuvem Supabase em background:', err);
       return false;
+    } finally {
+      isHydratingFromCloud = false;
     }
   },
 
@@ -653,24 +664,14 @@ export const DataService = {
     atletas.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
     setStorageItem(STORAGE_KEYS.ATLETAS, atletas);
 
-    // Persistência em Nuvem (Supabase)
+    // Persistência em Nuvem (Supabase) com todos os campos cadastrais
     if (isSupabaseConfigured && supabase) {
-      supabase.from('atletas').upsert({
-        id: updated.id,
-        matricula: updated.matricula,
-        nome: updated.nome,
-        cpf: updated.cpf,
-        email: updated.email,
-        whatsapp: updated.whatsapp,
-        data_ingresso: updated.data_ingresso,
-        dia_vencimento: updated.dia_vencimento,
-        plano_id: updated.plano_id,
-        valor_mensalidade: updated.valor_mensalidade,
-        forma_pagamento_preferencial: updated.forma_pagamento_preferencial,
-        status: updated.status,
-        observacoes: updated.observacoes,
-      }).then(({ error }) => {
-        if (error) console.error('Erro ao sincronizar atleta no Supabase:', error);
+      Promise.resolve(
+        supabase
+          .from('atletas')
+          .upsert(serializarAtletaSupabase(updated, updated.matricula || 1), { onConflict: 'id' })
+      ).catch((error: any) => {
+        console.error('Erro ao sincronizar atleta no Supabase:', error);
       });
     }
 
@@ -837,10 +838,14 @@ export const DataService = {
       return [];
     }
 
+    const possuiBaseLocalMensalidades =
+      typeof window !== 'undefined' && localStorage.getItem(STORAGE_KEYS.MENSALIDADES) !== null;
     const todasMensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES)
       .filter(m => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia));
     const atletasAtivos = this.getAtletas().filter(a => a.status === 'ativo');
     let alterado = false;
+    const novasMensalidades: Mensalidade[] = [];
+    const atualizadasPendentes: Mensalidade[] = [];
 
     const mesFormatado = String(mes).padStart(2, '0');
     const hoje = getHojeLocalISO();
@@ -859,7 +864,7 @@ export const DataService = {
 
       if (idx === -1) {
         // Nova mensalidade para o atleta ativo no ciclo
-        todasMensalidades.push({
+        const nova: Mensalidade = {
           id: `mens-${atleta.id}-${ano}-${mes}`,
           atleta_id: atleta.id,
           atleta_nome: atleta.nome,
@@ -871,7 +876,9 @@ export const DataService = {
           status: statusCalculado,
           forma_pagamento: atleta.forma_pagamento_preferencial || 'Pix',
           created_at: new Date().toISOString(),
-        });
+        };
+        todasMensalidades.push(nova);
+        novasMensalidades.push(nova);
         alterado = true;
       } else {
         // Atualiza dados cadastrais caso estejam pendentes/atrasados (preserva se já estiver pago)
@@ -904,6 +911,7 @@ export const DataService = {
           }
           if (mudou) {
             todasMensalidades[idx] = existente;
+            atualizadasPendentes.push(existente);
             alterado = true;
           }
         }
@@ -913,18 +921,40 @@ export const DataService = {
     // Sempre mantém e salva a base de mensalidades rigorosamente ordenada por nome
     todasMensalidades.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
     if (alterado) {
-      setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades);
-      if (isSupabaseConfigured && supabase) {
-        const doCiclo = todasMensalidades
-          .filter(m => m.mes_referencia === mes && m.ano_referencia === ano)
-          .map(serializarMensalidadeSupabase);
-        if (doCiclo.length > 0) {
+      setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades, isHydratingFromCloud);
+      // Nunca envia fallback local inicial para a nuvem durante hidratação ou sem base local prévia
+      if (isSupabaseConfigured && supabase && !isHydratingFromCloud && possuiBaseLocalMensalidades) {
+        if (novasMensalidades.length > 0) {
           Promise.resolve(
             supabase
               .from('mensalidades')
-              .upsert(doCiclo, { onConflict: 'atleta_id,mes_referencia,ano_referencia' })
+              .upsert(novasMensalidades.map(serializarMensalidadeSupabase), {
+                onConflict: 'atleta_id,mes_referencia,ano_referencia',
+                ignoreDuplicates: true,
+              })
           ).catch((err: any) => {
-            console.warn('Erro ao sincronizar mensalidades do ciclo no Supabase:', err);
+            console.warn('Erro ao inserir novas mensalidades do ciclo no Supabase:', err);
+          });
+        }
+        if (atualizadasPendentes.length > 0) {
+          atualizadasPendentes.forEach((m) => {
+            Promise.resolve(
+              supabase!
+                .from('mensalidades')
+                .update({
+                  atleta_nome: m.atleta_nome ?? null,
+                  atleta_whatsapp: m.atleta_whatsapp ?? null,
+                  valor: Number(m.valor ?? 0),
+                  data_vencimento: m.data_vencimento,
+                  status: m.status,
+                })
+                .eq('atleta_id', m.atleta_id)
+                .eq('mes_referencia', m.mes_referencia)
+                .eq('ano_referencia', m.ano_referencia)
+                .neq('status', 'pago')
+            ).catch((err: any) => {
+              console.warn('Erro ao atualizar mensalidade pendente no Supabase:', err);
+            });
           });
         }
       }
