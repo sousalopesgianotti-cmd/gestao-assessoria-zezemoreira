@@ -27,6 +27,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Lock,
+  RefreshCw,
 } from 'lucide-react';
 import { Atleta, Mensalidade, PixConfig, TreinoEvento, CategoriaTreino } from '@/types';
 import { DataService } from '@/lib/storage';
@@ -41,6 +42,7 @@ interface AtletaPortalViewProps {
   mensalidades: Mensalidade[];
   pixConfig: PixConfig;
   onReloadData: () => void;
+  onRefreshFromCloud?: () => Promise<void>;
 }
 
 const CATEGORIA_BADGES: Record<CategoriaTreino, { label: string; className: string }> = {
@@ -62,6 +64,7 @@ export function AtletaPortalView({
   mensalidades,
   pixConfig,
   onReloadData,
+  onRefreshFromCloud,
 }: AtletaPortalViewProps) {
   const { logout, alterarSenhaAtleta } = useAuth();
   const { isDark, toggleTheme } = useTheme();
@@ -72,6 +75,7 @@ export function AtletaPortalView({
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas');
 
   const [copiouPix, setCopiouPix] = useState(false);
+  const [atualizandoNuvem, setAtualizandoNuvem] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [feedbackUpload, setFeedbackUpload] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
   const [mensalidadeParaComprovante, setMensalidadeParaComprovante] = useState<Mensalidade | null>(null);
@@ -276,9 +280,9 @@ export function AtletaPortalView({
 
       {/* Cabeçalho Responsivo Fixo */}
       <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur-md text-white border-b border-slate-800 shadow-lg">
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="relative w-10 h-10 rounded-xl overflow-hidden bg-slate-950 border border-slate-700 shrink-0">
+        <div className="max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl overflow-hidden bg-slate-950 border border-slate-700 shrink-0">
               <Image
                 src="/images/touca_zeze_moreira.jpg"
                 alt="Team Zezé Moreira"
@@ -287,28 +291,48 @@ export function AtletaPortalView({
               />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <h1 className="font-bold text-sm sm:text-base truncate">
                   Olá, {primeiroNome}!
                 </h1>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800 text-cyan-300 border border-slate-700 shrink-0">
+                <span className="px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-800 text-cyan-300 border border-slate-700 shrink-0">
                   {matriculaStr}
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
-                Atleta Ativo • Portal do Aluno
+              <p className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1 truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block shrink-0" />
+                <span className="truncate">Atleta Ativo • Portal</span>
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {onRefreshFromCloud && (
+              <button
+                type="button"
+                disabled={atualizandoNuvem}
+                onClick={async () => {
+                  setAtualizandoNuvem(true);
+                  try {
+                    await onRefreshFromCloud();
+                  } finally {
+                    setAtualizandoNuvem(false);
+                  }
+                }}
+                aria-label="Sincronizar dados da nuvem"
+                title="Atualizar treinos e mensalidades"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 text-emerald-400 ${atualizandoNuvem ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Mudar para Modo Claro' : 'Mudar para Modo Escuro'}
               title={isDark ? 'Modo Claro' : 'Modo Escuro'}
-              className="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition-colors cursor-pointer"
             >
               {isDark ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-cyan-300" />}
             </button>
@@ -321,7 +345,7 @@ export function AtletaPortalView({
               }}
               aria-label="Alterar minha senha"
               title="Alterar minha senha"
-              className="w-10 h-10 sm:w-auto sm:px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+              className="w-9 h-9 sm:w-auto sm:h-10 sm:px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
             >
               <KeyRound className="w-4 h-4 text-emerald-400" />
               <span className="hidden sm:inline">Senha</span>
@@ -332,7 +356,7 @@ export function AtletaPortalView({
               onClick={logout}
               aria-label="Sair"
               title="Encerrar sessão"
-              className="w-10 h-10 sm:w-auto sm:px-3 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+              className="w-9 h-9 sm:w-auto sm:h-10 sm:px-3 rounded-xl bg-slate-800 hover:bg-rose-900/60 text-slate-300 hover:text-rose-200 flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">Sair</span>

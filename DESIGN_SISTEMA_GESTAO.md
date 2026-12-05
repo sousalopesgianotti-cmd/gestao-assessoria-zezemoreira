@@ -664,6 +664,18 @@
 * **Decisão:** Adicionados seletores diretos de ano (`anosDisponiveis`: `2026`, `2027`, `2028` + anos detectados nos treinos), botão rápido **`Ano Inteiro`** (`mesFiltro = 0`) ao alternar de ano, e avanço/retrocesso contínuo pelas setas `< >` entre `Dezembro 2026` e `Janeiro 2027`.
 * **Consequências Positivas:** Atletas visualizam imediatamente a temporada 2027 em 1 toque no celular ou computador e navegam continuamente entre anos.
 
+---
+
+### 42. Sincronização Multi-dispositivo Completa (PC ↔ Celular), Tabela `configuracoes` & Migração em 1 Clique (Decision D46)
+* **Data:** 04/12/2026
+* **Contexto:** Quando atletas acessavam o portal pelo celular, viam a chave Pix padrão (`11 95304-7051`) e cobranças iniciais (`R$ 50,00 pendente`) diferentes da base salva no navegador do PC administrador, devido a ausência do Supabase configurado em produção, falta de sync em nuvem de `PixConfig` e `sincronizarMensalidadesDoCiclo`, e risco de sobrescrita dos dados locais do PC por um banco Supabase novo/vazio.
+* **Decisão:**
+  * **Schema SQL Unificado (`supabase/schema.sql`):** Adicionadas tabelas `usuarios`, `treinos` e `configuracoes` (`JSONB` para `pix_config` e marcador `base_publicada_em`), `ADD COLUMN IF NOT EXISTS` para novos campos de `atletas`/`mensalidades`/`despesas`, e políticas RLS explícitas para acesso web.
+  * **Sync Bidirecional & Proteção (`storage.ts`):** `setPixConfig` e `sincronizarMensalidadesDoCiclo` passaram a sincronizar com Supabase; `darBaixa`, `cancelarBaixa` e `enviarComprovanteAtleta` passaram a fazer `upsert` completo com campos de análise; `sincronizarComSupabase()` lê `pix_config` e protege dados locais existentes no PC enquanto `base_publicada_em` não existir na nuvem; criado `publicarBaseLocalParaSupabase()`.
+  * **Transparência & Atualização Automática (`Sidebar.tsx`, `page.tsx`, `AtletaPortalView.tsx`):** Adicionado indicador *Nuvem Conectada* vs *Modo Local (Offline)* e botão **`Publicar PC → Nuvem`** no Admin; listeners `visibilitychange`/`focus` e botão de atualização no Portal do Atleta para manter PC e celular sempre alinhados.
+* **Consequências Positivas:** Fim definitivo das divergências entre PC e celular assim que o Supabase estiver conectado na Vercel, com migração segura em 1 clique dos 40 atletas, Pix CNPJ, mensalidades e treinos já cadastrados no PC.
+
+
 
 
 

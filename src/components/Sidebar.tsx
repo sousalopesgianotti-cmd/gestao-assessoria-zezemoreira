@@ -20,7 +20,11 @@ import {
   Eye,
   EyeOff,
   Sun,
-  Moon
+  Moon,
+  Cloud,
+  CloudOff,
+  UploadCloud,
+  RefreshCw
 } from 'lucide-react';
 import { PixConfig } from '@/types';
 import { usePrivacy } from '@/context/PrivacyContext';
@@ -41,6 +45,9 @@ interface SidebarProps {
   onLogout?: () => void;
   usuarioNome?: string;
   usuarioEmail?: string;
+  nuvemConectada?: boolean;
+  publicandoNuvem?: boolean;
+  onPublicarNuvem?: () => void;
 }
 
 export function Sidebar({ 
@@ -55,7 +62,10 @@ export function Sidebar({
   onOpenAlterarCredenciais,
   onLogout,
   usuarioNome,
-  usuarioEmail
+  usuarioEmail,
+  nuvemConectada = false,
+  publicandoNuvem = false,
+  onPublicarNuvem
 }: SidebarProps) {
   const { ocultarValores, toggleOcultarValores } = usePrivacy();
   const { isDark, toggleTheme } = useTheme();
@@ -236,6 +246,56 @@ export function Sidebar({
           >
             <Settings className="w-3.5 h-3.5" />
           </button>
+        </div>
+
+        {/* Status Nuvem Multi-dispositivo & Publicação PC → Nuvem */}
+        <div className="mt-1.5 pt-1.5 border-t border-slate-700/60 space-y-1.5">
+          <div className="flex items-center justify-between text-[10px]">
+            <div className="flex items-center gap-1.5 font-semibold">
+              {nuvemConectada ? (
+                <>
+                  <Cloud className="w-3 h-3 text-emerald-400" />
+                  <span className="text-emerald-300">Nuvem Conectada</span>
+                </>
+              ) : (
+                <>
+                  <CloudOff className="w-3 h-3 text-amber-400" />
+                  <span className="text-amber-300">Modo Local (Offline)</span>
+                </>
+              )}
+            </div>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                nuvemConectada ? 'bg-emerald-500' : 'bg-amber-400'
+              }`}
+            />
+          </div>
+
+          {onPublicarNuvem && (
+            <button
+              type="button"
+              disabled={publicandoNuvem}
+              onClick={onPublicarNuvem}
+              title="Enviar todos os atletas, mensalidades, treinos e Pix deste PC para o Supabase"
+              className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-60 ${
+                nuvemConectada
+                  ? 'bg-emerald-600/25 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-500/40'
+                  : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/40'
+              }`}
+            >
+              {publicandoNuvem ? (
+                <>
+                  <RefreshCw className="w-3 h-3 animate-spin" />
+                  <span>Publicando...</span>
+                </>
+              ) : (
+                <>
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  <span>Publicar PC → Nuvem</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 

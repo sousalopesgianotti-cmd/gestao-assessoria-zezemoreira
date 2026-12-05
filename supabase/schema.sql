@@ -34,12 +34,34 @@ CREATE TABLE IF NOT EXISTS public.atletas (
     data_ingresso DATE NOT NULL DEFAULT '2026-11-01',
     dia_vencimento INTEGER NOT NULL CHECK (dia_vencimento BETWEEN 1 AND 31),
     plano_id TEXT REFERENCES public.planos(id) ON DELETE SET NULL,
+    plano_nome TEXT,
     valor_mensalidade DECIMAL(10,2) NOT NULL,
     forma_pagamento_preferencial VARCHAR(50) DEFAULT 'Pix',
     status VARCHAR(20) NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'inativo', 'trancado')),
     observacoes TEXT,
+    rg TEXT,
+    data_nascimento TEXT,
+    cidade TEXT,
+    endereco TEXT,
+    contato_emergencia_nome TEXT,
+    contato_emergencia_telefone TEXT,
+    tipo_sanguineo TEXT,
+    observacoes_medicas TEXT,
+    ficha_gerada_em TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Compatibilidade incremental caso a tabela atletas já exista em versão anterior
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS plano_nome TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS rg TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS data_nascimento TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS cidade TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS endereco TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS contato_emergencia_nome TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS contato_emergencia_telefone TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS tipo_sanguineo TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS observacoes_medicas TEXT;
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS ficha_gerada_em TIMESTAMPTZ;
 
 -- 3. TABELA DE MENSALIDADES
 CREATE TABLE IF NOT EXISTS public.mensalidades (
@@ -56,10 +78,15 @@ CREATE TABLE IF NOT EXISTS public.mensalidades (
     forma_pagamento VARCHAR(50),
     comprovante_url TEXT,
     comprovante_nome TEXT,
+    comprovante_enviado_por_atleta BOOLEAN DEFAULT FALSE,
+    comprovante_enviado_em TIMESTAMPTZ,
     observacoes TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     CONSTRAINT uq_atleta_mes_ano UNIQUE (atleta_id, mes_referencia, ano_referencia)
 );
+
+ALTER TABLE public.mensalidades ADD COLUMN IF NOT EXISTS comprovante_enviado_por_atleta BOOLEAN DEFAULT FALSE;
+ALTER TABLE public.mensalidades ADD COLUMN IF NOT EXISTS comprovante_enviado_em TIMESTAMPTZ;
 
 -- 4. TABELA DE DESPESAS
 CREATE TABLE IF NOT EXISTS public.despesas (
@@ -69,8 +96,11 @@ CREATE TABLE IF NOT EXISTS public.despesas (
     valor DECIMAL(10,2) NOT NULL,
     data_despesa DATE NOT NULL DEFAULT CURRENT_DATE,
     comprovante_url TEXT,
+    comprovante_nome TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.despesas ADD COLUMN IF NOT EXISTS comprovante_nome TEXT;
 
 -- 5. TABELA DE DISPAROS DE WHATSAPP (LOG DE AUDITORIA)
 CREATE TABLE IF NOT EXISTS public.disparos_whatsapp (
@@ -85,6 +115,88 @@ CREATE TABLE IF NOT EXISTS public.disparos_whatsapp (
     erro TEXT,
     enviado_em TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- 6. TABELA DE USUÁRIOS / CREDENCIAIS (ADMIN E ATLETAS)
+CREATE TABLE IF NOT EXISTS public.usuarios (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL,
+    senha TEXT NOT NULL,
+    nome TEXT NOT NULL,
+    papel TEXT NOT NULL CHECK (papel IN ('admin', 'atleta')),
+    atleta_id TEXT,
+    matricula_atleta INTEGER,
+    avatar_url TEXT,
+    criado_em TIMESTAMPTZ DEFAULT NOW(),
+    atualizado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 7. TABELA DE TREINOS E EVENTOS (COM CONFIRMAÇÕES E AUSÊNCIAS)
+CREATE TABLE IF NOT EXISTS public.treinos (
+    id TEXT PRIMARY KEY,
+    titulo TEXT NOT NULL,
+    subtitulo TEXT,
+    categoria TEXT NOT NULL,
+    data TEXT NOT NULL,
+    horario_inicio TEXT NOT NULL,
+    horario_termino TEXT,
+    local_nome TEXT NOT NULL,
+    endereco TEXT NOT NULL,
+    link_maps TEXT,
+    valor_entrada NUMERIC DEFAULT 0,
+    descricao_valor TEXT,
+    banner_url TEXT,
+    parceria TEXT,
+    observacoes TEXT,
+    vagas_limite INTEGER,
+    participantes JSONB DEFAULT '[]'::jsonb,
+    ausencias JSONB DEFAULT '[]'::jsonb,
+    status TEXT DEFAULT 'agendado',
+    criado_em TIMESTAMPTZ DEFAULT NOW(),
+    atualizado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 8. TABELA DE CONFIGURAÇÕES GLOBAIS (PIX E PARÂMETROS DO PORTAL)
+CREATE TABLE IF NOT EXISTS public.configuracoes (
+    chave TEXT PRIMARY KEY,
+    valor JSONB NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ============================================================
+-- POLÍTICAS DE ACESSO (RLS) PARA SINCRONIZAÇÃO MULTI-DISPOSITIVO
+-- ============================================================
+ALTER TABLE public.planos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.atletas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mensalidades ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.despesas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.disparos_whatsapp ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.usuarios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.treinos ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.configuracoes ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Acesso anon planos" ON public.planos;
+CREATE POLICY "Acesso anon planos" ON public.planos FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Acesso anon atletas" ON public.atletas;
+CREATE POLICY "Acesso anon atletas" ON public.atletas FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Acesso anon mensalidades" ON public.mensalidades;
+CREATE POLICY "Acesso anon mensalidades" ON public.mensalidades FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Acesso anon despesas" ON public.despesas;
+CREATE POLICY "Acesso anon despesas" ON public.despesas FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Acesso anon disparos" ON public.disparos_whatsapp;
+CREATE POLICY "Acesso anon disparos" ON public.disparos_whatsapp FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Acesso anon usuarios" ON public.usuarios;
+CREATE POLICY "Acesso anon usuarios" ON public.usuarios FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Acesso anon treinos" ON public.treinos;
+CREATE POLICY "Acesso anon treinos" ON public.treinos FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Acesso anon configuracoes" ON public.configuracoes;
+CREATE POLICY "Acesso anon configuracoes" ON public.configuracoes FOR ALL USING (true) WITH CHECK (true);
 
 -- Índices de Performance
 CREATE INDEX IF NOT EXISTS idx_atletas_status ON public.atletas(status);
@@ -139,15 +251,7 @@ VALUES
 ('atl-34', 34, 'Stephany Dias Tavares', '40259784826', 'stephanymozart@gmail.com', '11986538088', '2026-11-01', 5, 'plano-50', 50, 'Pix', 'ativo'),
 ('atl-35', 35, 'Leandro Leal Luca', '27846371827', 'leandro.luca@gmail.com', '11993024903', '2026-11-27', 15, 'plano-50', 50, 'Pix', 'ativo'),
 ('atl-36', 36, 'Guilherme de Freitas Leite', '76951480753', 'guilhermefleite@hotmail.com', '11913159678', '2026-11-27', 10, 'plano-50', 50, 'Pix', 'ativo')
-ON CONFLICT (id) DO UPDATE SET
-  matricula = EXCLUDED.matricula,
-  nome = EXCLUDED.nome,
-  cpf = EXCLUDED.cpf,
-  email = EXCLUDED.email,
-  whatsapp = EXCLUDED.whatsapp,
-  valor_mensalidade = EXCLUDED.valor_mensalidade,
-  dia_vencimento = EXCLUDED.dia_vencimento,
-  status = EXCLUDED.status;
+ON CONFLICT (id) DO NOTHING;
 
 -- ============================================================
 -- CARGA DAS MENSALIDADES DE DEZEMBRO/2026 (Ciclo Financeiro Inicial)

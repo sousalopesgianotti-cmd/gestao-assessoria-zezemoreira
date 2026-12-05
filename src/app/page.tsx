@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Sidebar, TabType } from '@/components/Sidebar';
 import { DashboardView } from '@/components/DashboardView';
 import { AthleteList } from '@/components/athletes/AthleteList';
@@ -83,6 +83,12 @@ export default function Home() {
   // Modal de Credencial pós-cadastro (Validação do Administrador)
   const [atletaParaCardPosCadastro, setAtletaParaCardPosCadastro] = useState<Atleta | null>(null);
 
+  // Estado de Sincronização em Nuvem (Supabase)
+  const nuvemConectada = DataService.isSupabaseConnected();
+  const [publicandoNuvem, setPublicandoNuvem] = useState<boolean>(false);
+  const [syncFeedback, setSyncFeedback] = useState<{ tipo: 'ok' | 'erro'; texto: string; detalhes?: string[] } | null>(null);
+  const ultimaSyncTimestampRef = useRef<number>(0);
+
   // Recarrega todos os dados do DataService com ordenação alfabética estrita
   const loadData = (
     mesOverride?: number,
@@ -124,13 +130,55 @@ export default function Home() {
     setPixConfig(pix);
   };
 
-  // Sincroniza do Supabase apenas uma vez na carga inicial da aplicação
-  useEffect(() => {
-    DataService.sincronizarComSupabase().then(alterou => {
-      if (alterou) {
+  const sincronizarAgora = async (forcar?: boolean) => {
+    const agora = Date.now();
+    if (!forcar && agora - ultimaSyncTimestampRef.current < 4000) return;
+    ultimaSyncTimestampRef.current = agora;
+    const alterou = await DataService.sincronizarComSupabase();
+    if (alterou) {
+      loadData();
+    }
+  };
+
+  const handlePublicarNuvem = async () => {
+    setPublicandoNuvem(true);
+    setSyncFeedback(null);
+    try {
+      const resultado = await DataService.publicarBaseLocalParaSupabase();
+      setSyncFeedback({
+        tipo: resultado.sucesso ? 'ok' : 'erro',
+        texto: resultado.mensagem,
+        detalhes: resultado.erros,
+      });
+      if (resultado.sucesso) {
         loadData();
       }
-    });
+    } finally {
+      setPublicandoNuvem(false);
+    }
+  };
+
+  // Sincroniza do Supabase ao abrir e quando o usuário retorna ao navegador (PC ou Celular)
+  useEffect(() => {
+    sincronizarAgora(true);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        sincronizarAgora(false);
+      }
+    };
+
+    const handleWindowFocus = () => {
+      sincronizarAgora(false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -347,6 +395,7 @@ export default function Home() {
         mensalidades={todasMensalidades}
         pixConfig={pixConfig}
         onReloadData={() => loadData()}
+        onRefreshFromCloud={() => sincronizarAgora(true)}
       />
     );
   }
@@ -367,10 +416,40 @@ export default function Home() {
         onLogout={logout}
         usuarioNome={usuario?.nome}
         usuarioEmail={usuario?.email}
+        nuvemConectada={nuvemConectada}
+        publicandoNuvem={publicandoNuvem}
+        onPublicarNuvem={handlePublicarNuvem}
       />
 
       {/* Main Content Area */}
       <main className="flex-1 h-screen overflow-y-auto p-6 md:p-8 max-w-7xl mx-auto print:block print:h-auto print:max-h-none print:overflow-visible print:max-w-none print:p-0">
+        {syncFeedback && (
+          <div
+            className={`mb-5 px-4 py-3 rounded-xl border text-xs flex items-start justify-between gap-3 print:hidden ${
+              syncFeedback.tipo === 'ok'
+                ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-700/60 text-emerald-900 dark:text-emerald-200'
+                : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-700/60 text-amber-900 dark:text-amber-200'
+            }`}
+          >
+            <div className="space-y-1">
+              <p className="font-semibold">{syncFeedback.texto}</p>
+              {syncFeedback.detalhes && syncFeedback.detalhes.length > 0 && (
+                <ul className="list-disc pl-4 opacity-90 space-y-0.5">
+                  {syncFeedback.detalhes.map((d, i) => (
+                    <li key={i}>{d}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSyncFeedback(null)}
+              className="font-bold opacity-70 hover:opacity-100 px-1.5 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         {activeTab === 'dashboard' && (
           <DashboardView
             atletas={atletas}

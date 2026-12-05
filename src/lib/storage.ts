@@ -166,7 +166,141 @@ function sanitizarDespesasDuplicadas(despesas: Despesa[]): { lista: Despesa[]; a
   return { lista: Array.from(mapa.values()), alterou };
 }
 
+export interface PublicacaoNuvemResultado {
+  sucesso: boolean;
+  mensagem: string;
+  detalhes?: {
+    planos: number;
+    atletas: number;
+    mensalidades: number;
+    despesas: number;
+    usuarios: number;
+    treinos: number;
+    pix: boolean;
+  };
+  erros?: string[];
+}
+
+function serializarPlanoSupabase(p: Plano) {
+  return {
+    id: p.id,
+    nome: p.nome,
+    descricao: p.descricao ?? null,
+    valor_base: Number(p.valor_base ?? 0),
+    created_at: p.created_at ?? new Date().toISOString(),
+  };
+}
+
+function serializarAtletaSupabase(a: Atleta, fallbackMatricula: number) {
+  return {
+    id: a.id,
+    matricula: a.matricula ?? fallbackMatricula,
+    nome: a.nome,
+    cpf: a.cpf ?? null,
+    email: a.email ?? null,
+    whatsapp: a.whatsapp || '',
+    data_ingresso: a.data_ingresso || '2026-11-01',
+    dia_vencimento: Math.min(Math.max(Number(a.dia_vencimento || 10), 1), 31),
+    plano_id: a.plano_id || null,
+    plano_nome: a.plano_nome ?? null,
+    valor_mensalidade: Number(a.valor_mensalidade ?? 0),
+    forma_pagamento_preferencial: a.forma_pagamento_preferencial || 'Pix',
+    status: a.status || 'ativo',
+    observacoes: a.observacoes ?? null,
+    rg: a.rg ?? null,
+    data_nascimento: a.data_nascimento ?? null,
+    cidade: a.cidade ?? null,
+    endereco: a.endereco ?? null,
+    contato_emergencia_nome: a.contato_emergencia_nome ?? null,
+    contato_emergencia_telefone: a.contato_emergencia_telefone ?? null,
+    tipo_sanguineo: a.tipo_sanguineo ?? null,
+    observacoes_medicas: a.observacoes_medicas ?? null,
+    ficha_gerada_em: a.ficha_gerada_em ?? null,
+    created_at: a.created_at ?? new Date().toISOString(),
+  };
+}
+
+function serializarMensalidadeSupabase(m: Mensalidade) {
+  return {
+    id: m.id,
+    atleta_id: m.atleta_id,
+    atleta_nome: m.atleta_nome ?? null,
+    atleta_whatsapp: m.atleta_whatsapp ?? null,
+    mes_referencia: m.mes_referencia,
+    ano_referencia: m.ano_referencia,
+    valor: Number(m.valor ?? 0),
+    data_vencimento: m.data_vencimento,
+    status: m.status || 'pendente',
+    data_pagamento: m.data_pagamento ?? null,
+    forma_pagamento: m.forma_pagamento ?? 'Pix',
+    comprovante_url: m.comprovante_url ?? null,
+    comprovante_nome: m.comprovante_nome ?? null,
+    comprovante_enviado_por_atleta: Boolean(m.comprovante_enviado_por_atleta),
+    comprovante_enviado_em: m.comprovante_enviado_em ?? null,
+    observacoes: m.observacoes ?? null,
+    created_at: m.created_at ?? new Date().toISOString(),
+  };
+}
+
+function serializarDespesaSupabase(d: Despesa) {
+  return {
+    id: d.id,
+    descricao: d.descricao,
+    categoria: d.categoria,
+    valor: Number(d.valor ?? 0),
+    data_despesa: d.data_despesa,
+    comprovante_url: d.comprovante_url ?? null,
+    comprovante_nome: d.comprovante_nome ?? null,
+    created_at: d.created_at ?? new Date().toISOString(),
+  };
+}
+
+function serializarUsuarioSupabase(u: Usuario) {
+  return {
+    id: u.id,
+    email: u.email,
+    senha: u.senha,
+    nome: u.nome,
+    papel: u.papel,
+    atleta_id: u.atleta_id ?? null,
+    matricula_atleta: u.matricula_atleta ?? null,
+    avatar_url: u.avatar_url ?? null,
+    criado_em: u.criado_em ?? new Date().toISOString(),
+    atualizado_em: u.atualizado_em ?? new Date().toISOString(),
+  };
+}
+
+function serializarTreinoSupabase(t: TreinoEvento) {
+  return {
+    id: t.id,
+    titulo: t.titulo,
+    subtitulo: t.subtitulo ?? null,
+    categoria: t.categoria,
+    data: t.data,
+    horario_inicio: t.horario_inicio,
+    horario_termino: t.horario_termino ?? null,
+    local_nome: t.local_nome,
+    endereco: t.endereco,
+    link_maps: t.link_maps ?? null,
+    valor_entrada: Number(t.valor_entrada ?? 0),
+    descricao_valor: t.descricao_valor ?? null,
+    banner_url: t.banner_url ?? null,
+    parceria: t.parceria ?? null,
+    observacoes: t.observacoes ?? null,
+    vagas_limite: t.vagas_limite ?? null,
+    participantes: t.participantes || [],
+    ausencias: t.ausencias || [],
+    status: t.status || 'agendado',
+    criado_em: t.criado_em ?? new Date().toISOString(),
+    atualizado_em: t.atualizado_em ?? new Date().toISOString(),
+  };
+}
+
 export const DataService = {
+  isSupabaseConnected(): boolean {
+    return Boolean(isSupabaseConfigured && supabase);
+  },
+
   // --- SINCRONIZAÇÃO EM NUVEM (SUPABASE) ---
   async sincronizarComSupabase(): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
@@ -178,7 +312,37 @@ export const DataService = {
         supabase.from('despesas').select('*')
       ]);
 
+      // Lê configurações globais (pix_config e marcador de base publicada)
+      let configRows: any[] = [];
+      try {
+        const resConfig = await supabase.from('configuracoes').select('*');
+        if (resConfig.data) {
+          configRows = resConfig.data;
+        }
+      } catch {
+        // Tabela configuracoes pode não estar criada ainda em bancos antigos
+      }
+
+      const temBaseLocal =
+        typeof window !== 'undefined' &&
+        (localStorage.getItem(STORAGE_KEYS.ATLETAS) !== null ||
+          localStorage.getItem(STORAGE_KEYS.MENSALIDADES) !== null ||
+          localStorage.getItem(STORAGE_KEYS.PIX_CONFIG) !== null);
+      const nuvemJaPublicada = configRows.some((c: any) => c.chave === 'base_publicada_em');
+
+      // Protege dados já existentes no navegador do Admin antes da 1ª publicação oficial na nuvem
+      if (temBaseLocal && !nuvemJaPublicada) {
+        return false;
+      }
+
       let alterou = false;
+
+      const rowPix = configRows.find((c: any) => c.chave === 'pix_config');
+      if (rowPix?.valor && rowPix.valor.chave && rowPix.valor.titular) {
+        setStorageItem(STORAGE_KEYS.PIX_CONFIG, rowPix.valor as PixConfig);
+        alterou = true;
+      }
+
       if (resAtletas.data && resAtletas.data.length > 0) {
         const sortedAtletas = [...resAtletas.data].sort((a: any, b: any) => 
           compareNamesAlphabetically(a.nome, b.nome)
@@ -257,6 +421,131 @@ export const DataService = {
     } catch (err) {
       console.warn('Sincronização em nuvem Supabase em background:', err);
       return false;
+    }
+  },
+
+  async publicarBaseLocalParaSupabase(): Promise<PublicacaoNuvemResultado> {
+    if (!isSupabaseConfigured || !supabase) {
+      return {
+        sucesso: false,
+        mensagem:
+          'Supabase não está conectado nesta publicação. Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY na Vercel e faça o Redeploy.',
+      };
+    }
+
+    const erros: string[] = [];
+    const planos = this.getPlanos();
+    const atletas = this.getAtletas();
+    const atletaIds = new Set(atletas.map((a) => a.id));
+    const mensalidades = this.getMensalidades().filter((m) => atletaIds.has(m.atleta_id));
+    const despesas = this.getDespesas();
+    const usuarios = this.getUsuarios();
+    const treinos = this.getTreinos();
+    const pixConfig = this.getPixConfig();
+
+    const detalhes = {
+      planos: 0,
+      atletas: 0,
+      mensalidades: 0,
+      despesas: 0,
+      usuarios: 0,
+      treinos: 0,
+      pix: false,
+    };
+
+    try {
+      if (planos.length > 0) {
+        const { error } = await supabase
+          .from('planos')
+          .upsert(planos.map(serializarPlanoSupabase), { onConflict: 'id' });
+        if (error) erros.push(`Planos: ${error.message}`);
+        else detalhes.planos = planos.length;
+      }
+
+      if (atletas.length > 0) {
+        const { error } = await supabase
+          .from('atletas')
+          .upsert(
+            atletas.map((a, idx) => serializarAtletaSupabase(a, idx + 1)),
+            { onConflict: 'id' }
+          );
+        if (error) erros.push(`Atletas: ${error.message}`);
+        else detalhes.atletas = atletas.length;
+      }
+
+      if (mensalidades.length > 0) {
+        const { error } = await supabase
+          .from('mensalidades')
+          .upsert(mensalidades.map(serializarMensalidadeSupabase), {
+            onConflict: 'atleta_id,mes_referencia,ano_referencia',
+          });
+        if (error) erros.push(`Mensalidades: ${error.message}`);
+        else detalhes.mensalidades = mensalidades.length;
+      }
+
+      if (despesas.length > 0) {
+        const { error } = await supabase
+          .from('despesas')
+          .upsert(despesas.map(serializarDespesaSupabase), { onConflict: 'id' });
+        if (error) erros.push(`Despesas: ${error.message}`);
+        else detalhes.despesas = despesas.length;
+      }
+
+      if (usuarios.length > 0) {
+        const { error } = await supabase
+          .from('usuarios')
+          .upsert(usuarios.map(serializarUsuarioSupabase), { onConflict: 'id' });
+        if (error) erros.push(`Usuários: ${error.message}`);
+        else detalhes.usuarios = usuarios.length;
+      }
+
+      if (treinos.length > 0) {
+        const { error } = await supabase
+          .from('treinos')
+          .upsert(treinos.map(serializarTreinoSupabase), { onConflict: 'id' });
+        if (error) erros.push(`Treinos: ${error.message}`);
+        else detalhes.treinos = treinos.length;
+      }
+
+      const agora = new Date().toISOString();
+      const { error: pixError } = await supabase.from('configuracoes').upsert(
+        [
+          { chave: 'pix_config', valor: pixConfig, updated_at: agora },
+          {
+            chave: 'base_publicada_em',
+            valor: { publicado_em: agora, origem: 'admin-pc', atletas: atletas.length },
+            updated_at: agora,
+          },
+        ],
+        { onConflict: 'chave' }
+      );
+      if (pixError) {
+        erros.push(`Configurações/Pix: ${pixError.message}`);
+      } else {
+        detalhes.pix = true;
+      }
+
+      if (erros.length > 0) {
+        return {
+          sucesso: false,
+          mensagem: `Publicação parcial com avisos. Verifique se o SQL atualizado (supabase/schema.sql) foi executado no Supabase.`,
+          detalhes,
+          erros,
+        };
+      }
+
+      return {
+        sucesso: true,
+        mensagem: `Base publicada na nuvem! (${detalhes.atletas} atletas, ${detalhes.mensalidades} mensalidades, ${detalhes.treinos} treinos e Chave Pix sincronizados).`,
+        detalhes,
+      };
+    } catch (err: any) {
+      return {
+        sucesso: false,
+        mensagem: err?.message || 'Erro inesperado ao publicar dados para o Supabase.',
+        detalhes,
+        erros,
+      };
     }
   },
 
@@ -625,6 +914,20 @@ export const DataService = {
     todasMensalidades.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
     if (alterado) {
       setStorageItem(STORAGE_KEYS.MENSALIDADES, todasMensalidades);
+      if (isSupabaseConfigured && supabase) {
+        const doCiclo = todasMensalidades
+          .filter(m => m.mes_referencia === mes && m.ano_referencia === ano)
+          .map(serializarMensalidadeSupabase);
+        if (doCiclo.length > 0) {
+          Promise.resolve(
+            supabase
+              .from('mensalidades')
+              .upsert(doCiclo, { onConflict: 'atleta_id,mes_referencia,ano_referencia' })
+          ).catch((err: any) => {
+            console.warn('Erro ao sincronizar mensalidades do ciclo no Supabase:', err);
+          });
+        }
+      }
     }
 
     return todasMensalidades
@@ -698,15 +1001,14 @@ export const DataService = {
 
     // Persistência em Nuvem (Supabase)
     if (isSupabaseConfigured && supabase) {
-      supabase.from('mensalidades').update({
-        status: 'pago',
-        data_pagamento: mensalidade.data_pagamento,
-        forma_pagamento: mensalidade.forma_pagamento,
-        comprovante_url: mensalidade.comprovante_url,
-        comprovante_nome: mensalidade.comprovante_nome,
-        observacoes: mensalidade.observacoes,
-      }).eq('id', params.id).then(({ error }) => {
-        if (error) console.error('Erro ao dar baixa no Supabase:', error);
+      Promise.resolve(
+        supabase
+          .from('mensalidades')
+          .upsert(serializarMensalidadeSupabase(mensalidade), {
+            onConflict: 'atleta_id,mes_referencia,ano_referencia',
+          })
+      ).catch((error: any) => {
+        console.error('Erro ao dar baixa no Supabase:', error);
       });
     }
 
@@ -747,13 +1049,14 @@ export const DataService = {
 
     // Persistência em Nuvem (Supabase)
     if (isSupabaseConfigured && supabase) {
-      supabase.from('mensalidades').update({
-        status: 'pendente',
-        data_pagamento: null,
-        comprovante_url: null,
-        comprovante_nome: null,
-      }).eq('id', id).then(({ error }) => {
-        if (error) console.error('Erro ao cancelar baixa no Supabase:', error);
+      Promise.resolve(
+        supabase
+          .from('mensalidades')
+          .upsert(serializarMensalidadeSupabase(list[index]), {
+            onConflict: 'atleta_id,mes_referencia,ano_referencia',
+          })
+      ).catch((error: any) => {
+        console.error('Erro ao cancelar baixa no Supabase:', error);
       });
     }
   },
@@ -788,11 +1091,9 @@ export const DataService = {
       Promise.resolve(
         supabase
           .from('mensalidades')
-          .update({
-            comprovante_url: params.comprovanteUrl,
-            comprovante_nome: params.comprovanteNome,
+          .upsert(serializarMensalidadeSupabase(list[index]), {
+            onConflict: 'atleta_id,mes_referencia,ano_referencia',
           })
-          .eq('id', params.mensalidadeId)
       ).catch((err: any) => {
         console.warn('Erro ao sincronizar comprovante enviado pelo atleta:', err);
       });
@@ -1006,6 +1307,20 @@ export const DataService = {
 
   setPixConfig(config: PixConfig): void {
     setStorageItem(STORAGE_KEYS.PIX_CONFIG, config);
+    if (isSupabaseConfigured && supabase) {
+      Promise.resolve(
+        supabase.from('configuracoes').upsert(
+          {
+            chave: 'pix_config',
+            valor: config,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'chave' }
+        )
+      ).catch((err: any) => {
+        console.warn('Erro ao sincronizar PixConfig no Supabase:', err);
+      });
+    }
   },
 
   // --- RESUMO FINANCEIRO (DRE - REGIME DE CAIXA REAL) ---
@@ -1435,7 +1750,9 @@ export const DataService = {
 
   sincronizarTreinoSupabase(treino: TreinoEvento): void {
     if (isSupabaseConfigured && supabase) {
-      Promise.resolve(supabase.from('treinos').upsert(treino)).catch((err: any) => {
+      Promise.resolve(
+        supabase.from('treinos').upsert(serializarTreinoSupabase(treino), { onConflict: 'id' })
+      ).catch((err: any) => {
         console.warn('Sincronização opcional de treino no Supabase:', err);
       });
     }
