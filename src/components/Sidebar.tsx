@@ -105,9 +105,9 @@ export function Sidebar({
   ];
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0 h-screen sticky top-0 border-r border-slate-800 shadow-xl justify-between overflow-hidden">
+    <aside className="w-[276px] bg-slate-900 text-slate-100 flex flex-col shrink-0 h-screen sticky top-0 border-r border-slate-800 shadow-xl justify-between overflow-hidden">
       {/* Brand Header */}
-      <div className="px-4 py-3 border-b border-slate-800/80 shrink-0">
+      <div className="px-4 py-2.5 border-b border-slate-800/80 shrink-0">
         <div className="flex items-center gap-3">
           <div className="relative w-9 h-9 rounded-xl overflow-hidden bg-slate-950 border border-slate-700 shadow-lg shadow-emerald-900/30 shrink-0">
             <Image
@@ -129,13 +129,13 @@ export function Sidebar({
       </div>
 
       {/* Navigation Menu */}
-      <nav className="flex-1 px-3 py-2 space-y-0.5 overflow-y-auto">
-        <div className="pb-2 mb-1.5 border-b border-slate-800/80 space-y-1.5">
+      <nav className="flex-1 min-h-0 px-3 py-1.5 space-y-0.5 overflow-y-auto">
+        <div className="pb-1.5 mb-1 border-b border-slate-800/80 space-y-1">
           <button
             type="button"
             onClick={toggleOcultarValores}
             title={ocultarValores ? 'Mostrar valores financeiros nesta sessão' : 'Ocultar todos os valores financeiros'}
-            className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
+            className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
               ocultarValores
                 ? 'bg-slate-800/80 text-slate-200 border-slate-700/80 hover:bg-slate-800 hover:border-emerald-500/40'
                 : 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40 hover:bg-emerald-950'
@@ -174,7 +174,7 @@ export function Sidebar({
           </button>
         </div>
 
-        <p className="px-3 py-1 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+        <p className="px-3 py-0.5 text-[10px] font-bold tracking-wider text-slate-500 uppercase">
           Módulos de Gestão
         </p>
 
@@ -186,24 +186,24 @@ export function Sidebar({
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all group ${
+              className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs font-medium transition-all group ${
                 isActive
                   ? 'bg-emerald-600 text-white font-semibold shadow-md shadow-emerald-950/40'
                   : 'text-slate-300 hover:bg-slate-800 hover:text-white'
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <Icon className={`w-4 h-4 transition-transform group-hover:scale-110 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                <span>{item.label}</span>
+              <div className="flex items-center gap-2 min-w-0">
+                <Icon className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                <span className="truncate whitespace-nowrap">{item.label}</span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1 shrink-0">
                 {item.badge !== undefined && (
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.badgeColor || 'bg-slate-800 text-slate-300'}`}>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap ${item.badgeColor || 'bg-slate-800 text-slate-300'}`}>
                     {item.badge}
                   </span>
                 )}
-                {isActive && <ChevronRight className="w-3.5 h-3.5 text-emerald-200" />}
+                {isActive && <ChevronRight className="w-3.5 h-3.5 text-emerald-200 shrink-0" />}
               </div>
             </button>
           );
@@ -211,7 +211,7 @@ export function Sidebar({
       </nav>
 
       {/* WhatsApp Quick Status & Pix */}
-      <div className="p-2.5 mx-3 mb-2 bg-slate-800/70 rounded-xl border border-slate-700/60 shrink-0">
+      <div className="p-2 mx-3 mb-1.5 bg-slate-800/70 rounded-xl border border-slate-700/60 shrink-0">
         <div className="flex items-center justify-between gap-2 mb-1">
           <div className="flex items-center gap-1.5 text-[11px] text-slate-200 font-semibold whitespace-nowrap min-w-0">
             <Smartphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
@@ -300,7 +300,7 @@ export function Sidebar({
       </div>
 
       {/* User / Admin Profile */}
-      <div className="px-3.5 py-2.5 border-t border-slate-800/80 bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-2 border-t border-slate-800/80 bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-xs font-bold text-emerald-400 shrink-0">
             {usuarioNome ? usuarioNome.split(' ').map(n => n[0]).slice(0, 2).join('') : 'AG'}
