@@ -182,6 +182,14 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Re-sincroniza ao concluir login (garante que o celular carregue dados da nuvem ao autenticar)
+  useEffect(() => {
+    if (isAuthenticated) {
+      sincronizarAgora(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]);
+
   useEffect(() => {
     loadData(mesSelecionado, anoSelecionado, mesDespesas, anoDespesas, mesCaixa, anoCaixa);
 

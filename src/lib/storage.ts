@@ -387,25 +387,10 @@ export const DataService = {
           alterou = true;
         }
       }
-      if (resDespesas.data && resDespesas.data.length > 0) {
-        const locais = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+      if (!resDespesas.error && resDespesas.data) {
         const excluidas = new Set(getStorageItem<string[]>(STORAGE_KEYS.DESPESAS_EXCLUIDAS, []));
-
-        // Merge Local-First: preserva despesas criadas/editadas localmente e ignora itens deletados
-        const mapa = new Map<string, Despesa>();
-        locais.forEach(d => {
-          if (!excluidas.has(d.id)) {
-            mapa.set(d.id, d);
-          }
-        });
-        resDespesas.data.forEach((d: any) => {
-          if (!excluidas.has(d.id) && !mapa.has(d.id)) {
-            mapa.set(d.id, d);
-          }
-        });
-
-        const merged = Array.from(mapa.values());
-        const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(merged);
+        const despesasNuvem = resDespesas.data.filter((d: any) => !excluidas.has(d.id)) as Despesa[];
+        const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(despesasNuvem);
         if (writeStorageIfChanged(STORAGE_KEYS.DESPESAS, despesasSanitizadas)) {
           alterou = true;
         }
@@ -423,20 +408,31 @@ export const DataService = {
         // Tabela ainda opcional no Supabase
       }
 
-      // Sincroniza treinos do Supabase se a tabela estiver criada (mantém mais recente por atualizado_em)
+      // Sincroniza treinos estritamente a partir da nuvem (remove treinos excluídos ou mocks antigos em cache)
       try {
         const resTreinos = await supabase.from('treinos').select('*');
-        if (resTreinos.data && resTreinos.data.length > 0) {
-          const locais = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
-          const mapa = new Map<string, TreinoEvento>();
-          locais.forEach((t) => mapa.set(t.id, t));
-          resTreinos.data.forEach((remoto: any) => {
-            const local = mapa.get(remoto.id);
-            if (!local || (remoto.atualizado_em && (!local.atualizado_em || remoto.atualizado_em > local.atualizado_em))) {
-              mapa.set(remoto.id, remoto as TreinoEvento);
+        if (!resTreinos.error && resTreinos.data) {
+          const possuiTreinosLocais =
+            typeof window !== 'undefined' && localStorage.getItem(STORAGE_KEYS.TREINOS) !== null;
+          const locais = possuiTreinosLocais
+            ? getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, [])
+            : [];
+          const mapaLocais = new Map<string, TreinoEvento>();
+          locais.forEach((t) => mapaLocais.set(t.id, t));
+
+          const treinosSincronizados: TreinoEvento[] = resTreinos.data.map((remoto: any) => {
+            const local = mapaLocais.get(remoto.id);
+            if (
+              local &&
+              local.atualizado_em &&
+              (!remoto.atualizado_em || local.atualizado_em > remoto.atualizado_em)
+            ) {
+              return local;
             }
+            return remoto as TreinoEvento;
           });
-          if (writeStorageIfChanged(STORAGE_KEYS.TREINOS, Array.from(mapa.values()))) {
+
+          if (writeStorageIfChanged(STORAGE_KEYS.TREINOS, treinosSincronizados)) {
             alterou = true;
           }
         }
@@ -530,6 +526,19 @@ export const DataService = {
           .upsert(usuarios.map(serializarUsuarioSupabase), { onConflict: 'id' });
         if (error) erros.push(`Usuários: ${error.message}`);
         else detalhes.usuarios = usuarios.length;
+      }
+
+      const { data: treinosRemotos } = await supabase.from('treinos').select('id');
+      const treinoIdsLocais = new Set(treinos.map((t) => t.id));
+      const idsTreinosObsoletos = (treinosRemotos || [])
+        .map((t: any) => t.id)
+        .filter((id: string) => !treinoIdsLocais.has(id));
+      if (idsTreinosObsoletos.length > 0) {
+        const { error: delTrErr } = await supabase
+          .from('treinos')
+          .delete()
+          .in('id', idsTreinosObsoletos);
+        if (delTrErr) erros.push(`Limpeza Treinos: ${delTrErr.message}`);
       }
 
       if (treinos.length > 0) {
@@ -1771,7 +1780,27 @@ export const DataService = {
   // Calendário de Treinos & Eventos
   // ==========================================
   getTreinos(ano?: number, mes?: number): TreinoEvento[] {
-    const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+    let list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+
+    // Migração única: remove os 2 treinos iniciais legados de Jan/Fev 2027 já excluídos pelo Admin
+    if (typeof window !== 'undefined' && !localStorage.getItem('zeze_moreira_treinos_seed_v2_cleaned')) {
+      const legacyIds = new Set(['treino-2027-01-17-cantao-represa', 'treino-2027-02-07-enseada-guaruja']);
+      const limpos = list.filter((t) => !legacyIds.has(t.id));
+      if (limpos.length !== list.length) {
+        list = limpos;
+        try {
+          localStorage.setItem(STORAGE_KEYS.TREINOS, JSON.stringify(limpos));
+        } catch {
+          // Ignora falha de quota
+        }
+      }
+      try {
+        localStorage.setItem('zeze_moreira_treinos_seed_v2_cleaned', '1');
+      } catch {
+        // Ignora falha de quota
+      }
+    }
+
     let filtrados = [...list];
 
     if (ano) {
