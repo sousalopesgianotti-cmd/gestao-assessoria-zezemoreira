@@ -717,3 +717,12 @@
 
 
 
+---
+
+### 45. Sincronização Individual por Atleta (Fetch-Before-Merge) e Reconhecimento Unificado em Treinos (Decision D49)
+* **Data:** 06/12/2026
+* **Contexto:** Atletas da base marcados como confirmados pelo Admin (`+ Marcar da Base de Atletas`) já devem aparecer como **`Confirmado ✔`** ao acessar o Portal do Atleta para que possam gerenciar e trocar sua própria escolha com segurança. Porém, mutações concorrentes entre Admin e múltiplos atletas sobrescreviam o array completo de `participantes`/`ausencias` a partir de caches locais distintos, além de haver comparações sem normalização de acentos/espaços em `storage.ts` e `TreinoPresencaModal.tsx`.
+* **Decisão:**
+  * Criado e exportado o matcher único `correspondePessoaTreino` (`src/lib/storage.ts`), reutilizado em `AtletaPortalView.tsx`, `TreinoPresencaModal.tsx` e nas mutações do `DataService`, reconhecendo por `atleta_id`, nome normalizado (`trim`, minúsculas, sem acentos) e dígitos de WhatsApp quando aplicável sem `atleta_id`.
+  * Extraído `aplicarAlteracaoPresencaTreino` e enfileirada gravação **Fetch-Before-Merge** por treino (`enfileirarMutacaoPresencaSupabase`) em `definirPresencaAtleta` e `togglePresencaAtleta`: aplica a mudança localmente de imediato, lê a linha atual do treino no Supabase antes de gravar, aplica apenas o delta daquele atleta preservando os demais participantes/ausências e `entrada_paga`, e protege treinos com mutações pendentes durante `sincronizarComSupabase`.
+* **Consequências Positivas:** Elimina risco de sobrescrita entre PC (Admin) e celular (Atletas), assegura reconhecimento consistente do status **`Confirmado ✔`** para todos os atletas marcados pela Coordenação e mantém autonomia segura para o atleta alternar sua escolha com o fluxo D48.

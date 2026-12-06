@@ -289,6 +289,164 @@ function serializarUsuarioSupabase(u: Usuario) {
   };
 }
 
+export interface PessoaTreinoRef {
+  atleta_id?: string;
+  nome: string;
+  whatsapp?: string;
+}
+
+export function normalizarTextoComparacao(valor?: string | null): string {
+  return (valor || '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+export function normalizarTelefoneComparacao(valor?: string | null): string {
+  const digits = (valor || '').replace(/\D/g, '');
+  if (digits.length >= 12 && digits.startsWith('55')) {
+    return digits.slice(2);
+  }
+  return digits;
+}
+
+export function correspondePessoaTreino(
+  pessoa: PessoaTreinoRef,
+  atleta: Pick<Atleta, 'id' | 'nome' | 'whatsapp'>
+): boolean {
+  if (pessoa.atleta_id) {
+    if (pessoa.atleta_id === atleta.id) return true;
+    const nomePessoa = normalizarTextoComparacao(pessoa.nome);
+    const nomeAtleta = normalizarTextoComparacao(atleta.nome);
+    return Boolean(nomePessoa && nomeAtleta && nomePessoa === nomeAtleta);
+  }
+  const nomePessoa = normalizarTextoComparacao(pessoa.nome);
+  const nomeAtleta = normalizarTextoComparacao(atleta.nome);
+  if (nomePessoa && nomeAtleta && nomePessoa === nomeAtleta) return true;
+  const whatsPessoa = normalizarTelefoneComparacao(pessoa.whatsapp);
+  const whatsAtleta = normalizarTelefoneComparacao(atleta.whatsapp);
+  return Boolean(whatsPessoa.length >= 8 && whatsAtleta.length >= 8 && whatsPessoa === whatsAtleta);
+}
+
+const filasPresencaPorTreino = new Map<string, Promise<void>>();
+const pendenciasPresencaPorTreino = new Map<string, number>();
+
+function aplicarAlteracaoPresencaTreino(
+  treino: TreinoEvento,
+  atleta: Atleta,
+  status: 'confirmado' | 'nao_vou' | null,
+  agora: string
+): TreinoEvento {
+  const jaConfirmado = (treino.participantes || []).find((p) =>
+    correspondePessoaTreino(p, atleta)
+  );
+  const participantes = (treino.participantes || []).filter(
+    (p) => !correspondePessoaTreino(p, atleta)
+  );
+  const ausencias = (treino.ausencias || []).filter(
+    (a) => !correspondePessoaTreino(a, atleta)
+  );
+
+  if (status === 'confirmado') {
+    participantes.push({
+      atleta_id: atleta.id,
+      nome: atleta.nome,
+      whatsapp: atleta.whatsapp,
+      is_convidado: false,
+      entrada_paga: jaConfirmado ? jaConfirmado.entrada_paga : treino.valor_entrada === 0,
+      data_confirmacao: jaConfirmado?.data_confirmacao || agora,
+    });
+  } else if (status === 'nao_vou') {
+    ausencias.push({
+      atleta_id: atleta.id,
+      nome: atleta.nome,
+      whatsapp: atleta.whatsapp,
+      data_resposta: agora,
+    });
+  }
+
+  return {
+    ...treino,
+    participantes,
+    ausencias,
+    atualizado_em: agora,
+  };
+}
+
+function enfileirarMutacaoPresencaSupabase(
+  treinoId: string,
+  atleta: Atleta,
+  status: 'confirmado' | 'nao_vou' | null,
+  agora: string,
+  fallbackTreino: TreinoEvento
+): void {
+  if (!isSupabaseConfigured || !supabase) return;
+  const sb = supabase;
+
+  pendenciasPresencaPorTreino.set(
+    treinoId,
+    (pendenciasPresencaPorTreino.get(treinoId) || 0) + 1
+  );
+
+  const anterior = filasPresencaPorTreino.get(treinoId) || Promise.resolve();
+  const proxima = anterior
+    .catch(() => {})
+    .then(async () => {
+      let treinoMescladoFinal: TreinoEvento | null = null;
+      try {
+        const { data: remoto, error: readErr } = await sb
+          .from('treinos')
+          .select('*')
+          .eq('id', treinoId)
+          .maybeSingle();
+
+        if (readErr) {
+          console.warn('Falha ao ler treino atualizado no Supabase; enviando estado local:', readErr);
+        }
+
+        const baseTreino: TreinoEvento =
+          !readErr && remoto ? (remoto as TreinoEvento) : fallbackTreino;
+
+        const treinoMesclado = aplicarAlteracaoPresencaTreino(baseTreino, atleta, status, agora);
+
+        const { error: upsertErr } = await sb
+          .from('treinos')
+          .upsert(serializarTreinoSupabase(treinoMesclado), { onConflict: 'id' });
+
+        if (upsertErr) {
+          console.warn('Falha ao persistir presença mesclada no Supabase:', upsertErr);
+        } else {
+          treinoMescladoFinal = treinoMesclado;
+        }
+      } catch (err) {
+        console.warn('Erro ao sincronizar presença individual no Supabase:', err);
+      } finally {
+        const pendentesRestantes = Math.max(0, (pendenciasPresencaPorTreino.get(treinoId) || 1) - 1);
+        if (pendentesRestantes === 0) {
+          pendenciasPresencaPorTreino.delete(treinoId);
+          if (treinoMescladoFinal) {
+            const listaLocal = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
+            const atualizados = listaLocal.map((t) =>
+              t.id === treinoId ? treinoMescladoFinal! : t
+            );
+            if (
+              writeStorageIfChanged(STORAGE_KEYS.TREINOS, atualizados) &&
+              typeof window !== 'undefined'
+            ) {
+              window.dispatchEvent(new Event('zeze_storage_updated'));
+            }
+          }
+        } else {
+          pendenciasPresencaPorTreino.set(treinoId, pendentesRestantes);
+        }
+      }
+    });
+
+  filasPresencaPorTreino.set(treinoId, proxima);
+}
+
 function serializarTreinoSupabase(t: TreinoEvento) {
   return {
     id: t.id,
@@ -422,6 +580,9 @@ export const DataService = {
 
           const treinosSincronizados: TreinoEvento[] = resTreinos.data.map((remoto: any) => {
             const local = mapaLocais.get(remoto.id);
+            if (local && (pendenciasPresencaPorTreino.get(remoto.id) || 0) > 0) {
+              return local;
+            }
             if (
               local &&
               local.atualizado_em &&
@@ -1882,72 +2043,34 @@ export const DataService = {
     status: 'confirmado' | 'nao_vou' | null
   ): TreinoEvento | null {
     const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
-    const treino = list.find((t) => t.id === treinoId);
-    if (!treino) return null;
-
-    const matchPessoa = (p: { atleta_id?: string; nome: string }) =>
-      (p.atleta_id && p.atleta_id === atleta.id) || p.nome.toLowerCase() === atleta.nome.toLowerCase();
-
-    const jaConfirmado = treino.participantes.find(matchPessoa);
-    treino.participantes = treino.participantes.filter((p) => !matchPessoa(p));
-    treino.ausencias = (treino.ausencias || []).filter((a) => !matchPessoa(a));
+    const index = list.findIndex((t) => t.id === treinoId);
+    if (index < 0) return null;
 
     const agora = new Date().toISOString();
-    if (status === 'confirmado') {
-      treino.participantes.push({
-        atleta_id: atleta.id,
-        nome: atleta.nome,
-        whatsapp: atleta.whatsapp,
-        is_convidado: false,
-        entrada_paga: jaConfirmado ? jaConfirmado.entrada_paga : treino.valor_entrada === 0,
-        data_confirmacao: agora,
-      });
-    } else if (status === 'nao_vou') {
-      treino.ausencias.push({
-        atleta_id: atleta.id,
-        nome: atleta.nome,
-        whatsapp: atleta.whatsapp,
-        data_resposta: agora,
-      });
-    }
+    const atualizado = aplicarAlteracaoPresencaTreino(list[index], atleta, status, agora);
+    list[index] = atualizado;
 
-    treino.atualizado_em = agora;
     this.saveTreinos(list);
-    this.sincronizarTreinoSupabase(treino);
-    return treino;
+    enfileirarMutacaoPresencaSupabase(treinoId, atleta, status, agora, atualizado);
+    return atualizado;
   },
 
   togglePresencaAtleta(treinoId: string, atleta: Atleta): TreinoEvento | null {
     const list = getStorageItem<TreinoEvento[]>(STORAGE_KEYS.TREINOS, INITIAL_TREINOS);
-    const treino = list.find((t) => t.id === treinoId);
-    if (!treino) return null;
+    const index = list.findIndex((t) => t.id === treinoId);
+    if (index < 0) return null;
 
-    const index = treino.participantes.findIndex(
-      (p) => (p.atleta_id && p.atleta_id === atleta.id) || p.nome.toLowerCase() === atleta.nome.toLowerCase()
+    const estaConfirmado = (list[index].participantes || []).some((p) =>
+      correspondePessoaTreino(p, atleta)
     );
+    const proximoStatus: 'confirmado' | null = estaConfirmado ? null : 'confirmado';
+    const agora = new Date().toISOString();
+    const atualizado = aplicarAlteracaoPresencaTreino(list[index], atleta, proximoStatus, agora);
+    list[index] = atualizado;
 
-    if (index >= 0) {
-      // Remove presença
-      treino.participantes.splice(index, 1);
-    } else {
-      // Remove eventual ausência anterior e adiciona presença
-      treino.ausencias = (treino.ausencias || []).filter(
-        (a) => !(a.atleta_id && a.atleta_id === atleta.id) && a.nome.toLowerCase() !== atleta.nome.toLowerCase()
-      );
-      treino.participantes.push({
-        atleta_id: atleta.id,
-        nome: atleta.nome,
-        whatsapp: atleta.whatsapp,
-        is_convidado: false,
-        entrada_paga: treino.valor_entrada === 0, // se isento, já nasce como pago
-        data_confirmacao: new Date().toISOString(),
-      });
-    }
-
-    treino.atualizado_em = new Date().toISOString();
     this.saveTreinos(list);
-    this.sincronizarTreinoSupabase(treino);
-    return treino;
+    enfileirarMutacaoPresencaSupabase(treinoId, atleta, proximoStatus, agora, atualizado);
+    return atualizado;
   },
 
   toggleEntradaPaga(treinoId: string, participanteNome: string): TreinoEvento | null {

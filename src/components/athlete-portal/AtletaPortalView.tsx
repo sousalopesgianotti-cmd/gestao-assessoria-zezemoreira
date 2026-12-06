@@ -31,7 +31,7 @@ import {
   Save,
 } from 'lucide-react';
 import { Atleta, Mensalidade, PixConfig, TreinoEvento, CategoriaTreino } from '@/types';
-import { DataService } from '@/lib/storage';
+import { DataService, correspondePessoaTreino } from '@/lib/storage';
 import { compactarComprovanteMobile, formatCurrency, formatDate } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -191,9 +191,8 @@ export function AtletaPortalView({
   }, [treinos, anoFiltro, mesFiltro, categoriaFiltro]);
 
   const getMinhaResposta = (treino: TreinoEvento): 'confirmado' | 'nao_vou' | null => {
-    const matchPessoa = (p: { atleta_id?: string; nome: string }) =>
-      (p.atleta_id && p.atleta_id === atleta.id) ||
-      p.nome.trim().toLowerCase() === atleta.nome.trim().toLowerCase();
+    const matchPessoa = (p: { atleta_id?: string; nome: string; whatsapp?: string }) =>
+      correspondePessoaTreino(p, atleta);
 
     if (treino.participantes.some(matchPessoa)) return 'confirmado';
     if ((treino.ausencias || []).some(matchPessoa)) return 'nao_vou';

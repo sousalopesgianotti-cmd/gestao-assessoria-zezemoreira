@@ -16,8 +16,9 @@ import {
   DollarSign,
   AlertCircle
 } from 'lucide-react';
-import { TreinoEvento, Atleta, ParticipanteTreino } from '@/types';
+import { TreinoEvento, Atleta } from '@/types';
 import { formatCurrency, formatPhone } from '@/lib/utils';
+import { correspondePessoaTreino } from '@/lib/storage';
 
 interface TreinoPresencaModalProps {
   isOpen: boolean;
@@ -63,12 +64,8 @@ export function TreinoPresencaModal({
     );
   });
 
-  // Map de presença rápida por ID ou nome
-  const presencaMap = new Map<string, ParticipanteTreino>();
-  treino.participantes.forEach(p => {
-    if (p.atleta_id) presencaMap.set(p.atleta_id, p);
-    presencaMap.set(p.nome.toLowerCase(), p);
-  });
+  const estaConfirmadoNaLista = (atleta: Atleta) =>
+    treino.participantes.some((p) => correspondePessoaTreino(p, atleta));
 
   const handleAddConvidadoSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -329,7 +326,7 @@ export function TreinoPresencaModal({
               {/* Lista dos 36 atletas com botão toggle */}
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden bg-white max-h-[380px] overflow-y-auto">
                 {atletasFiltrados.map((atleta) => {
-                  const jaConfirmado = presencaMap.has(atleta.id) || presencaMap.has(atleta.nome.toLowerCase());
+                  const jaConfirmado = estaConfirmadoNaLista(atleta);
 
                   return (
                     <div
