@@ -675,6 +675,18 @@
   * **Transparência & Atualização Automática (`Sidebar.tsx`, `page.tsx`, `AtletaPortalView.tsx`):** Adicionado indicador *Nuvem Conectada* vs *Modo Local (Offline)* e botão **`Publicar PC → Nuvem`** no Admin; listeners `visibilitychange`/`focus` e botão de atualização no Portal do Atleta para manter PC e celular sempre alinhados.
 * **Consequências Positivas:** Fim definitivo das divergências entre PC e celular assim que o Supabase estiver conectado na Vercel, com migração segura em 1 clique dos 40 atletas, Pix CNPJ, mensalidades e treinos já cadastrados no PC.
 
+---
+
+### 43. Rótulo "Preço do Local", Remoção de "Gratuito / Isento" e Visibilidade de `descricao_valor` ao Atleta (Decision D47)
+* **Data:** 06/12/2026
+* **Contexto:** Na edição/visualização de treinos, o rótulo `"Taxa de Entrada / Day Use"` precisava ser renomeado para **`"Preço do Local"`**, o selo automático `"Gratuito / Isento"` não deveria aparecer quando o valor fosse `0` ou em branco, e o perfil do atleta precisava visualizar sempre o comentário/descrição preenchido em `descricao_valor` mesmo com preço `0`.
+* **Decisão:**
+  * Renomeado `"Taxa de Entrada / Day Use"` / `"Taxa do Local"` para **`"Preço do Local"`** em `TreinoFormModal.tsx`, `TreinoCard.tsx`, `TreinoPresencaModal.tsx` e `buildWhatsAppTreinoMessage` (`utils.ts`).
+  * No formulário (`TreinoFormModal.tsx`), permitido deixar o preço em branco (`0` opcional) e removidos os textos padrão *"Digite 0 para evento gratuito/isento"* e *"Day use do local"*.
+  * Removido o texto/selo `"Gratuito / Isento"` quando `valor_entrada <= 0` nos cards Admin, Portal do Atleta (`AtletaPortalView.tsx`) e WhatsApp; exibido bloco limpo com `descricao_valor` no Portal do Atleta e Admin sempre que preenchido, independentemente do valor.
+* **Consequências Positivas:** Comunicação mais clara para eventos exclusivos incluídos ou com regras específicas descritas no local, sem termos enganosos de gratuidade automática e mantendo compatibilidade total com o schema do Supabase.
+
+
 
 
 

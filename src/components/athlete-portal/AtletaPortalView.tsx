@@ -616,10 +616,19 @@ export function AtletaPortalView({
                               {totalConfirmados} confirmado(s)
                               {treino.vagas_limite ? ` / ${treino.vagas_limite} vagas` : ''}
                             </span>
-                            <span className="font-bold text-emerald-700">
-                              {treino.valor_entrada === 0 ? 'Gratuito / Isento' : formatCurrency(treino.valor_entrada)}
-                            </span>
+                            {treino.valor_entrada > 0 && (
+                              <span className="font-bold text-emerald-700">
+                                {formatCurrency(treino.valor_entrada)}
+                              </span>
+                            )}
                           </div>
+
+                          {treino.descricao_valor?.trim() && (
+                            <p className="text-[11px] text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-700/60 rounded-xl p-2.5 leading-relaxed">
+                              <strong className="text-emerald-800 dark:text-emerald-300">Preço do Local:</strong>{' '}
+                              {treino.descricao_valor.trim()}
+                            </p>
+                          )}
 
                           {treino.observacoes && (
                             <p className="text-[11px] text-slate-600 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">

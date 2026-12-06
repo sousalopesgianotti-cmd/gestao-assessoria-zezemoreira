@@ -315,9 +315,14 @@ export function buildWhatsAppTreinoMessage(treino: TreinoEvento): string {
   const diaSemanaStr = diasSemana[d.getDay()];
   const dataFormatada = `${dia}/${mes}/${ano}`;
 
-  const valorStr = treino.valor_entrada === 0 
-    ? 'Gratuito / Isento para atletas da assessoria' 
-    : `R$ ${treino.valor_entrada.toFixed(2).replace('.', ',')} (${treino.descricao_valor || 'Taxa de entrada/day use'})`;
+  const descValor = treino.descricao_valor?.trim();
+  let precoLine = '';
+  if (treino.valor_entrada > 0) {
+    const valFormatado = `R$ ${treino.valor_entrada.toFixed(2).replace('.', ',')}`;
+    precoLine = `\n💵 *Preço do Local:* ${valFormatado}${descValor ? ` (${descValor})` : ''}`;
+  } else if (descValor) {
+    precoLine = `\n💵 *Preço do Local:* ${descValor}`;
+  }
 
   let listaConfirmados = '';
   if (treino.participantes.length > 0) {
@@ -337,8 +342,7 @@ export function buildWhatsAppTreinoMessage(treino: TreinoEvento): string {
 📅 *Data:* ${diaSemanaStr}, ${dataFormatada}
 ⏰ *Horário:* ${treino.horario_inicio}${treino.horario_termino ? ` até ${treino.horario_termino}` : ''}
 📍 *Local:* ${treino.local_nome}
-🏠 *Endereço:* ${treino.endereco}${mapsStr}${parceriaStr}
-💵 *Valor de Entrada:* ${valorStr}${listaConfirmados}${obsStr}
+🏠 *Endereço:* ${treino.endereco}${mapsStr}${parceriaStr}${precoLine}${listaConfirmados}${obsStr}
 
 📲 *Confirme sua presença com a coordenação técnica!*
 _Assessoria Esportiva Zezé Moreira • Desde 1990_`;

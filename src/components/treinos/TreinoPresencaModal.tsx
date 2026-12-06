@@ -130,9 +130,9 @@ export function TreinoPresencaModal({
           </div>
 
           <div className="bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs">
-            <span className="text-[10px] uppercase font-bold text-slate-400 block">Taxa do Local</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">Preço do Local</span>
             <span className="text-base font-black text-emerald-800 font-mono mt-0.5 block">
-              {treino.valor_entrada === 0 ? 'Isento' : formatCurrency(treino.valor_entrada)}
+              {treino.valor_entrada > 0 ? formatCurrency(treino.valor_entrada) : '—'}
             </span>
           </div>
 

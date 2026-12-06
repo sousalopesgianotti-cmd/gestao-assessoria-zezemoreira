@@ -176,24 +176,27 @@ export function TreinoCard({
             </div>
           </div>
 
-          {/* Valor de Entrada / Day Use */}
-          <div className="flex items-center justify-between bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-200/70 text-xs">
-            <div className="flex items-center gap-1.5">
-              <Ticket className="w-4 h-4 text-emerald-700 shrink-0" />
-              <span className="font-bold text-emerald-950">Taxa de Entrada / Day Use:</span>
-            </div>
-            <div className="text-right">
-              {treino.valor_entrada === 0 ? (
-                <span className="font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-md text-[11px]">
-                  Gratuito / Isento
-                </span>
-              ) : (
-                <span className="font-black text-emerald-900 font-mono text-sm">
-                  {displayCurrency(treino.valor_entrada)}
-                </span>
+          {/* Preço do Local & Descrição */}
+          {(treino.valor_entrada > 0 || Boolean(treino.descricao_valor?.trim())) && (
+            <div className="bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-200/70 text-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Ticket className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span className="font-bold text-emerald-950">Preço do Local:</span>
+                </div>
+                {treino.valor_entrada > 0 && (
+                  <span className="font-black text-emerald-900 font-mono text-sm">
+                    {displayCurrency(treino.valor_entrada)}
+                  </span>
+                )}
+              </div>
+              {treino.descricao_valor?.trim() && (
+                <p className="text-[11px] text-emerald-900/90 leading-snug pl-5">
+                  {treino.descricao_valor.trim()}
+                </p>
               )}
             </div>
-          </div>
+          )}
 
           {/* Lista de Atletas Confirmados (Preview) */}
           <div className="pt-1">

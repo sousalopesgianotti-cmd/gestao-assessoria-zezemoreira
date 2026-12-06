@@ -40,7 +40,7 @@ export function TreinoFormModal({
   const [localNome, setLocalNome] = useState('');
   const [endereco, setEndereco] = useState('');
   const [linkMaps, setLinkMaps] = useState('');
-  const [valorEntrada, setValorEntrada] = useState<number>(0);
+  const [valorEntrada, setValorEntrada] = useState<string>('');
   const [descricaoValor, setDescricaoValor] = useState('');
   const [bannerUrl, setBannerUrl] = useState('');
   const [parceria, setParceria] = useState('');
@@ -48,6 +48,7 @@ export function TreinoFormModal({
   const [vagasLimite, setVagasLimite] = useState<number | undefined>(undefined);
 
   useEffect(() => {
+    if (!isOpen) return;
     if (treinoToEdit) {
       setTitulo(treinoToEdit.titulo);
       setSubtitulo(treinoToEdit.subtitulo || '');
@@ -58,7 +59,7 @@ export function TreinoFormModal({
       setLocalNome(treinoToEdit.local_nome);
       setEndereco(treinoToEdit.endereco);
       setLinkMaps(treinoToEdit.link_maps || '');
-      setValorEntrada(treinoToEdit.valor_entrada);
+      setValorEntrada(treinoToEdit.valor_entrada > 0 ? String(treinoToEdit.valor_entrada) : '');
       setDescricaoValor(treinoToEdit.descricao_valor || '');
       setBannerUrl(treinoToEdit.banner_url || '');
       setParceria(treinoToEdit.parceria || '');
@@ -75,14 +76,15 @@ export function TreinoFormModal({
       setLocalNome('');
       setEndereco('');
       setLinkMaps('');
-      setValorEntrada(0);
-      setDescricaoValor('Day use do local');
+      setValorEntrada('');
+      setDescricaoValor('');
       setBannerUrl('/images/treinos/treino_travessia_riacho_grande.jpg');
       setParceria('');
       setObservacoes('Trazer boia de segurança individual, roupa de borracha (se necessário) e hidratação.');
       setVagasLimite(undefined);
     }
-  }, [treinoToEdit, isOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [treinoToEdit?.id, isOpen]);
 
   if (!isOpen) return null;
 
@@ -117,13 +119,14 @@ export function TreinoFormModal({
       local_nome: localNome.trim(),
       endereco: endereco.trim() || localNome.trim(),
       link_maps: linkMaps.trim() || undefined,
-      valor_entrada: Number(valorEntrada) || 0,
+      valor_entrada: Math.max(0, Number(valorEntrada) || 0),
       descricao_valor: descricaoValor.trim() || undefined,
       banner_url: bannerUrl || undefined,
       parceria: parceria.trim() || undefined,
       observacoes: observacoes.trim() || undefined,
       vagas_limite: vagasLimite ? Number(vagasLimite) : undefined,
       participantes: treinoToEdit?.participantes || [],
+      ausencias: treinoToEdit?.ausencias,
       status: treinoToEdit?.status || 'agendado',
       criado_em: treinoToEdit?.criado_em || agora,
       atualizado_em: agora,
@@ -320,18 +323,18 @@ export function TreinoFormModal({
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-4">
                 <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                  Taxa de Entrada / Day Use (R$)
+                  Preço do Local (R$)
                 </label>
                 <input
                   type="number"
                   step="0.01"
                   min="0"
                   value={valorEntrada}
-                  onChange={(e) => setValorEntrada(Number(e.target.value))}
-                  placeholder="0.00"
+                  onChange={(e) => setValorEntrada(e.target.value)}
+                  placeholder="0,00"
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-500 outline-none font-mono font-bold text-slate-900"
                 />
-                <span className="text-[10px] text-slate-400 mt-1 block">Digite 0 para evento gratuito/isento</span>
+                <span className="text-[10px] text-slate-400 mt-1 block">Deixe 0 ou em branco se não houver valor</span>
               </div>
 
               <div className="sm:col-span-5">
@@ -342,7 +345,7 @@ export function TreinoFormModal({
                   type="text"
                   value={descricaoValor}
                   onChange={(e) => setDescricaoValor(e.target.value)}
-                  placeholder="Ex: Day use do espaço aquático"
+                  placeholder="Ex: Informações sobre acesso ou valor do local"
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:border-emerald-500 outline-none text-slate-900"
                 />
               </div>
