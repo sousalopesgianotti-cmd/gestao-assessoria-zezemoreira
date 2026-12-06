@@ -686,6 +686,18 @@
   * Removido o texto/selo `"Gratuito / Isento"` quando `valor_entrada <= 0` nos cards Admin, Portal do Atleta (`AtletaPortalView.tsx`) e WhatsApp; exibido bloco limpo com `descricao_valor` no Portal do Atleta e Admin sempre que preenchido, independentemente do valor.
 * **Consequências Positivas:** Comunicação mais clara para eventos exclusivos incluídos ou com regras específicas descritas no local, sem termos enganosos de gratuidade automática e mantendo compatibilidade total com o schema do Supabase.
 
+---
+
+### 44. Seleção com Botão Salvar e Confirmação Segura ao Trocar Presença no Portal do Atleta (Decision D48)
+* **Data:** 06/12/2026
+* **Contexto:** No Portal do Atleta (`AtletaPortalView.tsx`), tocar nos botões `"Vou Participar"` ou `"Não Vou"` gravava a presença/ausência instantaneamente (e tocar novamente desmarcava sem aviso), permitindo alterações acidentais ao rolar a tela no celular.
+* **Decisão:**
+  * Implementado estado de rascunho por treino (`rascunhosResposta`): tocar em `"Vou Participar"` ou `"Não Vou"` apenas pré-seleciona a opção e exibe a barra de confirmação com **`Salvar Escolha`** (1ª resposta) ou **`Salvar Nova Escolha`** (alteração) + **`Cancelar`**.
+  * Após salvo, tocar novamente no botão ativo salvo não apaga a resposta.
+  * Tocar na opção oposta quando já há escolha salva abre o **Modal de Confirmação de Troca** (`trocaPendente`, exibindo a transição *"De → Para"*), exigindo **`Confirmar Troca`** e depois o clique em **`Salvar Nova Escolha`** para efetivar no cache e no Supabase.
+* **Consequências Positivas:** Elimina toques acidentais em dispositivos móveis e garante confirmação consciente antes de alterar a lista oficial de confirmados.
+
+
 
 
 

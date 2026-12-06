@@ -28,6 +28,7 @@ import {
   ChevronRight,
   Lock,
   RefreshCw,
+  Save,
 } from 'lucide-react';
 import { Atleta, Mensalidade, PixConfig, TreinoEvento, CategoriaTreino } from '@/types';
 import { DataService } from '@/lib/storage';
@@ -79,6 +80,15 @@ export function AtletaPortalView({
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [feedbackUpload, setFeedbackUpload] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
   const [mensalidadeParaComprovante, setMensalidadeParaComprovante] = useState<Mensalidade | null>(null);
+
+  // Rascunho de participação e confirmação segura de troca nos treinos
+  const [rascunhosResposta, setRascunhosResposta] = useState<Record<string, 'confirmado' | 'nao_vou'>>({});
+  const [trocaPendente, setTrocaPendente] = useState<{
+    treino: TreinoEvento;
+    de: 'confirmado' | 'nao_vou';
+    para: 'confirmado' | 'nao_vou';
+  } | null>(null);
+  const [feedbackTreino, setFeedbackTreino] = useState<{ treinoId: string; texto: string } | null>(null);
 
   // Modal de troca de senha do atleta
   const [isSenhaModalOpen, setIsSenhaModalOpen] = useState(false);
@@ -190,11 +200,79 @@ export function AtletaPortalView({
     return null;
   };
 
-  const handleRespostaTreino = (treino: TreinoEvento, alvo: 'confirmado' | 'nao_vou') => {
-    const atual = getMinhaResposta(treino);
-    const proximo = atual === alvo ? null : alvo;
-    DataService.definirPresencaAtleta(treino.id, atleta, proximo);
+  const handleSelecionarOpcaoTreino = (treino: TreinoEvento, alvo: 'confirmado' | 'nao_vou') => {
+    const salva = getMinhaResposta(treino);
+    const rascunhoAtual = rascunhosResposta[treino.id] ?? null;
+
+    if (salva === null) {
+      setRascunhosResposta((prev) => {
+        const proximo = { ...prev };
+        if (rascunhoAtual === alvo) {
+          delete proximo[treino.id];
+        } else {
+          proximo[treino.id] = alvo;
+        }
+        return proximo;
+      });
+      return;
+    }
+
+    // Já existe resposta salva: clicar no botão ativo salvo não apaga por acidente
+    if (alvo === salva) {
+      if (rascunhoAtual && rascunhoAtual !== salva) {
+        setRascunhosResposta((prev) => {
+          const proximo = { ...prev };
+          delete proximo[treino.id];
+          return proximo;
+        });
+      }
+      return;
+    }
+
+    // Troca de escolha já salva exige confirmação prévia
+    if (rascunhoAtual === alvo) {
+      return;
+    }
+    setTrocaPendente({ treino, de: salva, para: alvo });
+  };
+
+  const handleConfirmarTrocaModal = () => {
+    if (!trocaPendente) return;
+    const { treino, para } = trocaPendente;
+    setRascunhosResposta((prev) => ({
+      ...prev,
+      [treino.id]: para,
+    }));
+    setTrocaPendente(null);
+  };
+
+  const handleDescartarRascunho = (treinoId: string) => {
+    setRascunhosResposta((prev) => {
+      const proximo = { ...prev };
+      delete proximo[treinoId];
+      return proximo;
+    });
+  };
+
+  const handleSalvarEscolhaTreino = (treino: TreinoEvento) => {
+    const salva = getMinhaResposta(treino);
+    const escolha = rascunhosResposta[treino.id];
+    if (!escolha) return;
+
+    DataService.definirPresencaAtleta(treino.id, atleta, escolha);
+    handleDescartarRascunho(treino.id);
     onReloadData();
+
+    const msg =
+      salva !== null
+        ? 'Nova escolha salva com sucesso!'
+        : escolha === 'confirmado'
+        ? 'Presença salva com sucesso!'
+        : 'Ausência salva com sucesso!';
+    setFeedbackTreino({ treinoId: treino.id, texto: msg });
+    setTimeout(() => {
+      setFeedbackTreino((atual) => (atual?.treinoId === treino.id ? null : atual));
+    }, 3200);
   };
 
   const handleCopiarPix = async () => {
@@ -525,6 +603,9 @@ export function AtletaPortalView({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {treinosFiltrados.map((treino) => {
                   const minhaResposta = getMinhaResposta(treino);
+                  const rascunho = rascunhosResposta[treino.id] ?? null;
+                  const opcaoAtiva = rascunho ?? minhaResposta;
+                  const temAlteracaoPendente = Boolean(rascunho && rascunho !== minhaResposta);
                   const cat = CATEGORIA_BADGES[treino.categoria] || CATEGORIA_BADGES.travessia;
                   const [anoStr, mesStr, diaStr] = treino.data.split('-');
                   const dataFormatada = `${diaStr}/${mesStr}/${anoStr}`;
@@ -638,32 +719,83 @@ export function AtletaPortalView({
                         </div>
 
                         {/* Botões Touch >= 44px para Android e iPhone */}
-                        <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
-                          <button
-                            type="button"
-                            onClick={() => handleRespostaTreino(treino, 'confirmado')}
-                            className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                              minhaResposta === 'confirmado'
-                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
-                                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                            }`}
-                          >
-                            <CheckCircle2 className="w-4 h-4 shrink-0" />
-                            <span>{minhaResposta === 'confirmado' ? 'Confirmado ✔' : 'Vou Participar'}</span>
-                          </button>
+                        <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSelecionarOpcaoTreino(treino, 'confirmado')}
+                              className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                                opcaoAtiva === 'confirmado'
+                                  ? minhaResposta === 'confirmado' && !temAlteracaoPendente
+                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
+                                    : 'bg-emerald-600/90 text-white border-emerald-400 ring-2 ring-emerald-400/50 shadow-md'
+                                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                              }`}
+                            >
+                              <CheckCircle2 className="w-4 h-4 shrink-0" />
+                              <span>
+                                {minhaResposta === 'confirmado' && !temAlteracaoPendente
+                                  ? 'Confirmado ✔'
+                                  : opcaoAtiva === 'confirmado'
+                                  ? 'Vou Participar •'
+                                  : 'Vou Participar'}
+                              </span>
+                            </button>
 
-                          <button
-                            type="button"
-                            onClick={() => handleRespostaTreino(treino, 'nao_vou')}
-                            className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                              minhaResposta === 'nao_vou'
-                                ? 'bg-rose-600 text-white border-rose-600 shadow-md'
-                                : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
-                            }`}
-                          >
-                            <XCircle className="w-4 h-4 shrink-0" />
-                            <span>{minhaResposta === 'nao_vou' ? 'Não Vou ✔' : 'Não Vou'}</span>
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSelecionarOpcaoTreino(treino, 'nao_vou')}
+                              className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                                opcaoAtiva === 'nao_vou'
+                                  ? minhaResposta === 'nao_vou' && !temAlteracaoPendente
+                                    ? 'bg-rose-600 text-white border-rose-600 shadow-md'
+                                    : 'bg-rose-600/90 text-white border-rose-400 ring-2 ring-rose-400/50 shadow-md'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                              }`}
+                            >
+                              <XCircle className="w-4 h-4 shrink-0" />
+                              <span>
+                                {minhaResposta === 'nao_vou' && !temAlteracaoPendente
+                                  ? 'Não Vou ✔'
+                                  : opcaoAtiva === 'nao_vou'
+                                  ? 'Não Vou •'
+                                  : 'Não Vou'}
+                              </span>
+                            </button>
+                          </div>
+
+                          {temAlteracaoPendente && (
+                            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 animate-in fade-in duration-150">
+                              <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 text-center">
+                                {minhaResposta
+                                  ? 'Nova opção pré-selecionada. Toque abaixo para gravar a troca.'
+                                  : 'Opção pré-selecionada. Toque em salvar para confirmar.'}
+                              </p>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDescartarRascunho(treino.id)}
+                                  className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                                >
+                                  Cancelar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSalvarEscolhaTreino(treino)}
+                                  className="flex-1 min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                                >
+                                  <Save className="w-4 h-4 shrink-0" />
+                                  <span>{minhaResposta ? 'Salvar Nova Escolha' : 'Salvar Escolha'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {feedbackTreino?.treinoId === treino.id && !temAlteracaoPendente && (
+                            <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/60 rounded-xl px-3 py-2 text-center">
+                              ✅ {feedbackTreino.texto}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </article>
@@ -1001,6 +1133,87 @@ export function AtletaPortalView({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação Segura ao Trocar Escolha já Salva */}
+      {trocaPendente && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+                <h3 className="font-bold text-sm truncate">Confirmar troca de escolha</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrocaPendente(null)}
+                aria-label="Fechar confirmação"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  {trocaPendente.treino.titulo}
+                </p>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Você já havia salvo uma resposta para este treino. Deseja realmente alterar sua escolha?
+                </p>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Escolha atual:</span>
+                  <span
+                    className={`font-bold ${
+                      trocaPendente.de === 'confirmado'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-700 dark:text-rose-400'
+                    }`}
+                  >
+                    {trocaPendente.de === 'confirmado' ? 'Vou Participar' : 'Não Vou'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 dark:text-slate-400 font-medium">Nova escolha:</span>
+                  <span
+                    className={`font-bold ${
+                      trocaPendente.para === 'confirmado'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-700 dark:text-rose-400'
+                    }`}
+                  >
+                    {trocaPendente.para === 'confirmado' ? 'Vou Participar' : 'Não Vou'}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700/60 rounded-xl px-3 py-2 leading-relaxed">
+                Após confirmar a troca abaixo, toque em <strong>&quot;Salvar Nova Escolha&quot;</strong> no card do treino para gravar definitivamente.
+              </p>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setTrocaPendente(null)}
+                  className="min-h-[44px] px-3 py-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer"
+                >
+                  Manter Atual
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmarTrocaModal}
+                  className="min-h-[44px] px-3 py-2.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl cursor-pointer shadow-sm"
+                >
+                  Confirmar Troca
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
