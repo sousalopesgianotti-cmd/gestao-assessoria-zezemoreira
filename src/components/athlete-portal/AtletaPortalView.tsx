@@ -29,6 +29,8 @@ import {
   Lock,
   RefreshCw,
   Save,
+  LayoutGrid,
+  Grid,
 } from 'lucide-react';
 import { Atleta, Mensalidade, PixConfig, TreinoEvento, CategoriaTreino } from '@/types';
 import { DataService, correspondePessoaTreino } from '@/lib/storage';
@@ -36,6 +38,8 @@ import { compactarComprovanteMobile, formatCurrency, formatDate } from '@/lib/ut
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { ComprovanteModal } from '@/components/finance/ComprovanteModal';
+import { TreinoCalendarGrid } from '@/components/treinos/TreinoCalendarGrid';
+import { TreinoYearGrid } from '@/components/treinos/TreinoYearGrid';
 
 interface AtletaPortalViewProps {
   atleta: Atleta;
@@ -74,6 +78,8 @@ export function AtletaPortalView({
   const [anoFiltro, setAnoFiltro] = useState<number>(2026);
   const [mesFiltro, setMesFiltro] = useState<number>(12);
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas');
+  const [modoVisaoTreinos, setModoVisaoTreinos] = useState<'cards' | 'mensal' | 'anual'>('cards');
+  const [treinoModalId, setTreinoModalId] = useState<string | null>(null);
 
   const [copiouPix, setCopiouPix] = useState(false);
   const [atualizandoNuvem, setAtualizandoNuvem] = useState(false);
@@ -133,11 +139,18 @@ export function AtletaPortalView({
   const handleSelecionarAno = (novoAno: number) => {
     setAnoFiltro(novoAno);
     if (novoAno !== anoFiltro) {
-      setMesFiltro(0);
+      if (modoVisaoTreinos === 'mensal') {
+        setMesFiltro(obterMesPadraoAtleta(novoAno));
+      } else {
+        setMesFiltro(0);
+      }
     }
   };
 
   const handleMesAnterior = () => {
+    if (modoVisaoTreinos === 'anual') {
+      setModoVisaoTreinos('mensal');
+    }
     if (mesFiltro === 0) {
       setMesFiltro(12);
       return;
@@ -156,6 +169,9 @@ export function AtletaPortalView({
   };
 
   const handleProximoMes = () => {
+    if (modoVisaoTreinos === 'anual') {
+      setModoVisaoTreinos('mensal');
+    }
     if (mesFiltro === 0) {
       setMesFiltro(1);
       return;
@@ -173,14 +189,11 @@ export function AtletaPortalView({
     setMesFiltro(mesFiltro + 1);
   };
 
-  // Treinos filtrados e ordenados
-  const treinosFiltrados = useMemo(() => {
+  // Treinos filtrados por categoria (compartilhado entre Cards, Grade Mensal e Grade Anual)
+  const treinosAtivosCategoria = useMemo(() => {
     return treinos
       .filter((t) => {
         if (t.status === 'cancelado') return false;
-        const [ano, mes] = t.data.split('-').map(Number);
-        if (ano !== anoFiltro) return false;
-        if (mesFiltro !== 0 && mes !== mesFiltro) return false;
         if (categoriaFiltro !== 'todas' && t.categoria !== categoriaFiltro) return false;
         return true;
       })
@@ -188,7 +201,27 @@ export function AtletaPortalView({
         const cmp = a.data.localeCompare(b.data);
         return cmp !== 0 ? cmp : a.horario_inicio.localeCompare(b.horario_inicio);
       });
-  }, [treinos, anoFiltro, mesFiltro, categoriaFiltro]);
+  }, [treinos, categoriaFiltro]);
+
+  const obterMesPadraoAtleta = (ano: number): number => {
+    const primeiro = treinosAtivosCategoria.find((t) => Number(t.data.split('-')[0]) === ano);
+    return primeiro ? Number(primeiro.data.split('-')[1]) : 12;
+  };
+
+  // Treinos filtrados e ordenados para o modo Cards
+  const treinosFiltrados = useMemo(() => {
+    return treinosAtivosCategoria.filter((t) => {
+      const [ano, mes] = t.data.split('-').map(Number);
+      if (ano !== anoFiltro) return false;
+      if (mesFiltro !== 0 && mes !== mesFiltro) return false;
+      return true;
+    });
+  }, [treinosAtivosCategoria, anoFiltro, mesFiltro]);
+
+  const treinoModal = useMemo(
+    () => (treinoModalId ? treinos.find((t) => t.id === treinoModalId) || null : null),
+    [treinos, treinoModalId]
+  );
 
   const getMinhaResposta = (treino: TreinoEvento): 'confirmado' | 'nao_vou' | null => {
     const matchPessoa = (p: { atleta_id?: string; nome: string; whatsapp?: string }) =>
@@ -344,6 +377,220 @@ export function AtletaPortalView({
     }
   };
 
+  const renderTreinoAtletaCard = (treino: TreinoEvento, onCloseModal?: () => void) => {
+    const minhaResposta = getMinhaResposta(treino);
+    const rascunho = rascunhosResposta[treino.id] ?? null;
+    const opcaoAtiva = rascunho ?? minhaResposta;
+    const temAlteracaoPendente = Boolean(rascunho && rascunho !== minhaResposta);
+    const cat = CATEGORIA_BADGES[treino.categoria] || CATEGORIA_BADGES.travessia;
+    const [anoStr, mesStr, diaStr] = treino.data.split('-');
+    const dataFormatada = `${diaStr}/${mesStr}/${anoStr}`;
+    const totalConfirmados = treino.participantes.length;
+
+    return (
+      <article
+        key={treino.id}
+        className={`bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col ${
+          onCloseModal ? 'w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl' : ''
+        }`}
+      >
+        {/* Banner compacto */}
+        <div className="relative h-40 w-full bg-slate-950 overflow-hidden shrink-0">
+          {treino.banner_url ? (
+            <Image
+              src={treino.banner_url}
+              alt={treino.titulo}
+              fill
+              unoptimized
+              className="object-cover object-center"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-slate-900 via-emerald-950 to-cyan-950 flex items-center justify-center">
+              <Waves className="w-12 h-12 text-emerald-500/40" />
+            </div>
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
+
+          <div className="absolute top-3 left-3 right-12 flex items-center gap-1.5 flex-wrap">
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border backdrop-blur-md ${cat.className}`}>
+              {cat.label}
+            </span>
+            {minhaResposta === 'confirmado' && (
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-600 text-white shadow">
+                Presença Confirmada ✔
+              </span>
+            )}
+            {minhaResposta === 'nao_vou' && (
+              <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow">
+                Você marcou: Não Vou
+              </span>
+            )}
+          </div>
+
+          {onCloseModal && (
+            <button
+              type="button"
+              onClick={onCloseModal}
+              aria-label="Fechar detalhes do treino"
+              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-950/70 hover:bg-slate-900 text-white border border-white/20 flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+
+          <div className="absolute bottom-3 left-3 right-3 text-white">
+            <h3 className="font-bold text-base leading-snug">{treino.titulo}</h3>
+            {treino.subtitulo && (
+              <p className="text-[11px] text-slate-300 line-clamp-1">{treino.subtitulo}</p>
+            )}
+          </div>
+        </div>
+
+        {/* Corpo do Card */}
+        <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
+          <div className="space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2 text-slate-700 font-semibold">
+              <span className="flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
+                {dataFormatada}
+              </span>
+              <span className="flex items-center gap-1.5 font-mono">
+                <Clock className="w-4 h-4 text-cyan-600 shrink-0" />
+                {treino.horario_inicio}
+                {treino.horario_termino ? ` - ${treino.horario_termino}` : ''}
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+              <p className="font-bold text-slate-900 flex items-start gap-1.5">
+                <MapPin className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>{treino.local_nome}</span>
+              </p>
+              <p className="text-[11px] text-slate-500 pl-5.5">{treino.endereco}</p>
+              {treino.link_maps && (
+                <a
+                  href={treino.link_maps}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline pt-0.5"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Abrir localização no mapa
+                </a>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] pt-1">
+              <span className="flex items-center gap-1.5 text-slate-600 font-semibold">
+                <Users className="w-3.5 h-3.5 text-slate-400" />
+                {totalConfirmados} confirmado(s)
+                {treino.vagas_limite ? ` / ${treino.vagas_limite} vagas` : ''}
+              </span>
+              {treino.valor_entrada > 0 && (
+                <span className="font-bold text-emerald-700">
+                  {formatCurrency(treino.valor_entrada)}
+                </span>
+              )}
+            </div>
+
+            {treino.descricao_valor?.trim() && (
+              <p className="text-[11px] text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-700/60 rounded-xl p-2.5 leading-relaxed">
+                <strong className="text-emerald-800 dark:text-emerald-300">Preço do Local:</strong>{' '}
+                {treino.descricao_valor.trim()}
+              </p>
+            )}
+
+            {treino.observacoes && (
+              <p className="text-[11px] text-slate-600 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">
+                <strong className="text-amber-800">Orientações:</strong> {treino.observacoes}
+              </p>
+            )}
+          </div>
+
+          {/* Botões Touch >= 44px para Android e iPhone */}
+          <div className="space-y-2.5 pt-2 border-t border-slate-100">
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleSelecionarOpcaoTreino(treino, 'confirmado')}
+                className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                  opcaoAtiva === 'confirmado'
+                    ? minhaResposta === 'confirmado' && !temAlteracaoPendente
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
+                      : 'bg-emerald-600/90 text-white border-emerald-400 ring-2 ring-emerald-400/50 shadow-md'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                }`}
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  {minhaResposta === 'confirmado' && !temAlteracaoPendente
+                    ? 'Confirmado ✔'
+                    : opcaoAtiva === 'confirmado'
+                    ? 'Vou Participar •'
+                    : 'Vou Participar'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelecionarOpcaoTreino(treino, 'nao_vou')}
+                className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
+                  opcaoAtiva === 'nao_vou'
+                    ? minhaResposta === 'nao_vou' && !temAlteracaoPendente
+                      ? 'bg-rose-600 text-white border-rose-600 shadow-md'
+                      : 'bg-rose-600/90 text-white border-rose-400 ring-2 ring-rose-400/50 shadow-md'
+                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
+                }`}
+              >
+                <XCircle className="w-4 h-4 shrink-0" />
+                <span>
+                  {minhaResposta === 'nao_vou' && !temAlteracaoPendente
+                    ? 'Não Vou ✔'
+                    : opcaoAtiva === 'nao_vou'
+                    ? 'Não Vou •'
+                    : 'Não Vou'}
+                </span>
+              </button>
+            </div>
+
+            {temAlteracaoPendente && (
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 animate-in fade-in duration-150">
+                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 text-center">
+                  {minhaResposta
+                    ? 'Nova opção pré-selecionada. Toque abaixo para gravar a troca.'
+                    : 'Opção pré-selecionada. Toque em salvar para confirmar.'}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDescartarRascunho(treino.id)}
+                    className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSalvarEscolhaTreino(treino)}
+                    className="flex-1 min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Save className="w-4 h-4 shrink-0" />
+                    <span>{minhaResposta ? 'Salvar Nova Escolha' : 'Salvar Escolha'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {feedbackTreino?.treinoId === treino.id && !temAlteracaoPendente && (
+              <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/60 rounded-xl px-3 py-2 text-center">
+                ✅ {feedbackTreino.texto}
+              </p>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-24 sm:pb-10 transition-colors">
       {/* Input oculto para câmera / galeria / PDF em Android e iPhone */}
@@ -480,7 +727,11 @@ export function AtletaPortalView({
       </header>
 
       {/* Conteúdo Principal Mobile-First */}
-      <main className="max-w-4xl mx-auto px-4 py-5 space-y-5">
+      <main
+        className={`mx-auto px-4 py-5 space-y-5 transition-all ${
+          aba === 'treinos' && modoVisaoTreinos !== 'cards' ? 'max-w-7xl' : 'max-w-4xl'
+        }`}
+      >
         {aba === 'treinos' ? (
           <section className="space-y-4">
             {/* Cabeçalho & Filtros de Treinos */}
@@ -527,7 +778,12 @@ export function AtletaPortalView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setMesFiltro(0)}
+                      onClick={() => {
+                        setMesFiltro(0);
+                        if (modoVisaoTreinos === 'mensal') {
+                          setModoVisaoTreinos('anual');
+                        }
+                      }}
                       title="Clique para visualizar o ano inteiro"
                       className="px-2 min-w-[115px] text-center hover:text-emerald-700 cursor-pointer"
                     >
@@ -546,7 +802,12 @@ export function AtletaPortalView({
                   {mesFiltro !== 0 && (
                     <button
                       type="button"
-                      onClick={() => setMesFiltro(0)}
+                      onClick={() => {
+                        setMesFiltro(0);
+                        if (modoVisaoTreinos === 'mensal') {
+                          setModoVisaoTreinos('anual');
+                        }
+                      }}
                       className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-colors cursor-pointer min-h-[38px]"
                     >
                       Ano Inteiro
@@ -555,252 +816,123 @@ export function AtletaPortalView({
                 </div>
               </div>
 
-              {/* Pílulas de Categoria com Scroll Horizontal no Celular */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {[
-                  { id: 'todas', label: 'Todos' },
-                  { id: 'travessia', label: 'Travessia' },
-                  { id: 'piscina', label: 'Piscina' },
-                  { id: 'especial', label: 'Especial' },
-                  { id: 'prova', label: 'Prova' },
-                ].map((cat) => (
+              {/* Pílulas de Categoria + Alternador de Visão (Cards | Grade Mensal | Grade Anual) */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                  {[
+                    { id: 'todas', label: 'Todos' },
+                    { id: 'travessia', label: 'Travessia' },
+                    { id: 'piscina', label: 'Piscina' },
+                    { id: 'especial', label: 'Especial' },
+                    { id: 'prova', label: 'Prova' },
+                  ].map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCategoriaFiltro(cat.id)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
+                        categoriaFiltro === cat.id
+                          ? 'bg-slate-900 text-white shadow-sm'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-bold shrink-0 self-start sm:self-auto gap-0.5 overflow-x-auto max-w-full">
                   <button
-                    key={cat.id}
                     type="button"
-                    onClick={() => setCategoriaFiltro(cat.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer min-h-[38px] ${
-                      categoriaFiltro === cat.id
-                        ? 'bg-slate-900 text-white shadow-sm'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    onClick={() => setModoVisaoTreinos('cards')}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer min-h-[36px] ${
+                      modoVisaoTreinos === 'cards'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {cat.label}
+                    <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                    <span>Cards</span>
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModoVisaoTreinos('mensal');
+                      if (mesFiltro === 0) {
+                        setMesFiltro(obterMesPadraoAtleta(anoFiltro));
+                      }
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer min-h-[36px] ${
+                      modoVisaoTreinos === 'mensal'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Calendar className="w-3.5 h-3.5 shrink-0" />
+                    <span>Grade Mensal</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModoVisaoTreinos('anual');
+                      setMesFiltro(0);
+                    }}
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer min-h-[36px] ${
+                      modoVisaoTreinos === 'anual'
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Grid className="w-3.5 h-3.5 shrink-0" />
+                    <span>Grade Anual</span>
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Lista de Treinos */}
-            {treinosFiltrados.length === 0 ? (
-              <div className="bg-white rounded-2xl p-8 border border-slate-200/80 text-center space-y-2">
-                <Calendar className="w-10 h-10 text-slate-400 mx-auto" />
-                <p className="text-sm font-bold text-slate-800">Nenhum treino agendado neste período</p>
-                <p className="text-xs text-slate-500">
-                  Alterne o mês acima ou toque em &quot;Todos os Meses&quot; para ver a agenda completa.
-                </p>
-                {mesFiltro !== 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setMesFiltro(0)}
-                    className="mt-2 px-4 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl cursor-pointer"
-                  >
-                    Ver Todos os Treinos de {anoFiltro}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {treinosFiltrados.map((treino) => {
-                  const minhaResposta = getMinhaResposta(treino);
-                  const rascunho = rascunhosResposta[treino.id] ?? null;
-                  const opcaoAtiva = rascunho ?? minhaResposta;
-                  const temAlteracaoPendente = Boolean(rascunho && rascunho !== minhaResposta);
-                  const cat = CATEGORIA_BADGES[treino.categoria] || CATEGORIA_BADGES.travessia;
-                  const [anoStr, mesStr, diaStr] = treino.data.split('-');
-                  const dataFormatada = `${diaStr}/${mesStr}/${anoStr}`;
-                  const totalConfirmados = treino.participantes.length;
-
-                  return (
-                    <article
-                      key={treino.id}
-                      className="bg-white rounded-3xl border border-slate-200/90 shadow-sm overflow-hidden flex flex-col"
+            {/* Conteúdo dos Treinos (Cards, Grade Mensal ou Grade Anual) */}
+            {modoVisaoTreinos === 'cards' ? (
+              treinosFiltrados.length === 0 ? (
+                <div className="bg-white rounded-2xl p-8 border border-slate-200/80 text-center space-y-2">
+                  <Calendar className="w-10 h-10 text-slate-400 mx-auto" />
+                  <p className="text-sm font-bold text-slate-800">Nenhum treino agendado neste período</p>
+                  <p className="text-xs text-slate-500">
+                    Alterne o mês acima ou toque em &quot;Todos os Meses&quot; para ver a agenda completa.
+                  </p>
+                  {mesFiltro !== 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setMesFiltro(0)}
+                      className="mt-2 px-4 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl cursor-pointer"
                     >
-                      {/* Banner compacto */}
-                      <div className="relative h-40 w-full bg-slate-950 overflow-hidden">
-                        {treino.banner_url ? (
-                          <Image
-                            src={treino.banner_url}
-                            alt={treino.titulo}
-                            fill
-                            unoptimized
-                            className="object-cover object-center"
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-gradient-to-br from-slate-900 via-emerald-950 to-cyan-950 flex items-center justify-center">
-                            <Waves className="w-12 h-12 text-emerald-500/40" />
-                          </div>
-                        )}
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
-
-                        <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap">
-                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border backdrop-blur-md ${cat.className}`}>
-                            {cat.label}
-                          </span>
-                          {minhaResposta === 'confirmado' && (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-600 text-white shadow">
-                              Presença Confirmada ✔
-                            </span>
-                          )}
-                          {minhaResposta === 'nao_vou' && (
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow">
-                              Você marcou: Não Vou
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="absolute bottom-3 left-3 right-3 text-white">
-                          <h3 className="font-bold text-base leading-snug">{treino.titulo}</h3>
-                          {treino.subtitulo && (
-                            <p className="text-[11px] text-slate-300 line-clamp-1">{treino.subtitulo}</p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Corpo do Card */}
-                      <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
-                        <div className="space-y-2 text-xs">
-                          <div className="flex items-center justify-between gap-2 text-slate-700 font-semibold">
-                            <span className="flex items-center gap-1.5">
-                              <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
-                              {dataFormatada}
-                            </span>
-                            <span className="flex items-center gap-1.5 font-mono">
-                              <Clock className="w-4 h-4 text-cyan-600 shrink-0" />
-                              {treino.horario_inicio}
-                              {treino.horario_termino ? ` - ${treino.horario_termino}` : ''}
-                            </span>
-                          </div>
-
-                          <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
-                            <p className="font-bold text-slate-900 flex items-start gap-1.5">
-                              <MapPin className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
-                              <span>{treino.local_nome}</span>
-                            </p>
-                            <p className="text-[11px] text-slate-500 pl-5.5">{treino.endereco}</p>
-                            {treino.link_maps && (
-                              <a
-                                href={treino.link_maps}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline pt-0.5"
-                              >
-                                <ExternalLink className="w-3 h-3" />
-                                Abrir localização no mapa
-                              </a>
-                            )}
-                          </div>
-
-                          <div className="flex items-center justify-between text-[11px] pt-1">
-                            <span className="flex items-center gap-1.5 text-slate-600 font-semibold">
-                              <Users className="w-3.5 h-3.5 text-slate-400" />
-                              {totalConfirmados} confirmado(s)
-                              {treino.vagas_limite ? ` / ${treino.vagas_limite} vagas` : ''}
-                            </span>
-                            {treino.valor_entrada > 0 && (
-                              <span className="font-bold text-emerald-700">
-                                {formatCurrency(treino.valor_entrada)}
-                              </span>
-                            )}
-                          </div>
-
-                          {treino.descricao_valor?.trim() && (
-                            <p className="text-[11px] text-emerald-900 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-700/60 rounded-xl p-2.5 leading-relaxed">
-                              <strong className="text-emerald-800 dark:text-emerald-300">Preço do Local:</strong>{' '}
-                              {treino.descricao_valor.trim()}
-                            </p>
-                          )}
-
-                          {treino.observacoes && (
-                            <p className="text-[11px] text-slate-600 bg-amber-50 border border-amber-200 rounded-xl p-2.5 leading-relaxed">
-                              <strong className="text-amber-800">Orientações:</strong> {treino.observacoes}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Botões Touch >= 44px para Android e iPhone */}
-                        <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => handleSelecionarOpcaoTreino(treino, 'confirmado')}
-                              className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                                opcaoAtiva === 'confirmado'
-                                  ? minhaResposta === 'confirmado' && !temAlteracaoPendente
-                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-md'
-                                    : 'bg-emerald-600/90 text-white border-emerald-400 ring-2 ring-emerald-400/50 shadow-md'
-                                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                              }`}
-                            >
-                              <CheckCircle2 className="w-4 h-4 shrink-0" />
-                              <span>
-                                {minhaResposta === 'confirmado' && !temAlteracaoPendente
-                                  ? 'Confirmado ✔'
-                                  : opcaoAtiva === 'confirmado'
-                                  ? 'Vou Participar •'
-                                  : 'Vou Participar'}
-                              </span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleSelecionarOpcaoTreino(treino, 'nao_vou')}
-                              className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border ${
-                                opcaoAtiva === 'nao_vou'
-                                  ? minhaResposta === 'nao_vou' && !temAlteracaoPendente
-                                    ? 'bg-rose-600 text-white border-rose-600 shadow-md'
-                                    : 'bg-rose-600/90 text-white border-rose-400 ring-2 ring-rose-400/50 shadow-md'
-                                  : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200'
-                              }`}
-                            >
-                              <XCircle className="w-4 h-4 shrink-0" />
-                              <span>
-                                {minhaResposta === 'nao_vou' && !temAlteracaoPendente
-                                  ? 'Não Vou ✔'
-                                  : opcaoAtiva === 'nao_vou'
-                                  ? 'Não Vou •'
-                                  : 'Não Vou'}
-                              </span>
-                            </button>
-                          </div>
-
-                          {temAlteracaoPendente && (
-                            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2 animate-in fade-in duration-150">
-                              <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300 text-center">
-                                {minhaResposta
-                                  ? 'Nova opção pré-selecionada. Toque abaixo para gravar a troca.'
-                                  : 'Opção pré-selecionada. Toque em salvar para confirmar.'}
-                              </p>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDescartarRascunho(treino.id)}
-                                  className="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                                >
-                                  Cancelar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleSalvarEscolhaTreino(treino)}
-                                  className="flex-1 min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                                >
-                                  <Save className="w-4 h-4 shrink-0" />
-                                  <span>{minhaResposta ? 'Salvar Nova Escolha' : 'Salvar Escolha'}</span>
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {feedbackTreino?.treinoId === treino.id && !temAlteracaoPendente && (
-                            <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/60 rounded-xl px-3 py-2 text-center">
-                              ✅ {feedbackTreino.texto}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                      Ver Todos os Treinos de {anoFiltro}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {treinosFiltrados.map((treino) => renderTreinoAtletaCard(treino))}
+                </div>
+              )
+            ) : modoVisaoTreinos === 'mensal' ? (
+              <TreinoCalendarGrid
+                ano={anoFiltro}
+                mes={mesFiltro === 0 ? obterMesPadraoAtleta(anoFiltro) : mesFiltro}
+                treinos={treinosAtivosCategoria}
+                getStatusAtleta={getMinhaResposta}
+                onSelectTreino={(t) => setTreinoModalId(t.id)}
+              />
+            ) : (
+              <TreinoYearGrid
+                ano={anoFiltro}
+                treinos={treinosAtivosCategoria}
+                getStatusAtleta={getMinhaResposta}
+                onSelectMes={(mes) => {
+                  setMesFiltro(mes);
+                  setModoVisaoTreinos('mensal');
+                }}
+                onSelectTreino={(t) => setTreinoModalId(t.id)}
+              />
             )}
           </section>
         ) : (
@@ -1136,9 +1268,24 @@ export function AtletaPortalView({
         </div>
       )}
 
+      {/* Modal de Detalhes & Confirmação de Treino (quando aberto via Grade Mensal / Anual) */}
+      {treinoModal && (
+        <div
+          onClick={() => setTreinoModalId(null)}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg flex justify-center"
+          >
+            {renderTreinoAtletaCard(treinoModal, () => setTreinoModalId(null))}
+          </div>
+        </div>
+      )}
+
       {/* Modal de Confirmação Segura ao Trocar Escolha já Salva */}
       {trocaPendente && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full border border-slate-200 dark:border-slate-700 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">

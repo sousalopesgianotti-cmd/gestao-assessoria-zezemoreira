@@ -726,3 +726,14 @@
   * Criado e exportado o matcher único `correspondePessoaTreino` (`src/lib/storage.ts`), reutilizado em `AtletaPortalView.tsx`, `TreinoPresencaModal.tsx` e nas mutações do `DataService`, reconhecendo por `atleta_id`, nome normalizado (`trim`, minúsculas, sem acentos) e dígitos de WhatsApp quando aplicável sem `atleta_id`.
   * Extraído `aplicarAlteracaoPresencaTreino` e enfileirada gravação **Fetch-Before-Merge** por treino (`enfileirarMutacaoPresencaSupabase`) em `definirPresencaAtleta` e `togglePresencaAtleta`: aplica a mudança localmente de imediato, lê a linha atual do treino no Supabase antes de gravar, aplica apenas o delta daquele atleta preservando os demais participantes/ausências e `entrada_paga`, e protege treinos com mutações pendentes durante `sincronizarComSupabase`.
 * **Consequências Positivas:** Elimina risco de sobrescrita entre PC (Admin) e celular (Atletas), assegura reconhecimento consistente do status **`Confirmado ✔`** para todos os atletas marcados pela Coordenação e mantém autonomia segura para o atleta alternar sua escolha com o fluxo D48.
+
+---
+
+### 46. Visão Grade Anual no Calendário de Treinos — Admin e Portal do Atleta (Decision D50)
+* **Data:** 09/12/2026
+* **Contexto:** O módulo `Calendário de Treinos` no painel administrativo (`TreinosView.tsx`) possuía apenas `Cards / Kanban` e `Grade Mensal`, enquanto o Portal do Atleta (`AtletaPortalView.tsx`) exibia somente cards. Faltava uma visão panorâmica anual para visualizar os 12 meses da temporada.
+* **Decisão:**
+  * Criado componente compartilhado [TreinoYearGrid.tsx](file:///c:/Users/andre.gianotti/.gemini/antigravity/scratch/Gest%C3%A3o%20Assessoria%20Zez%C3%A9%20Moreira/src/components/treinos/TreinoYearGrid.tsx) exibindo 12 mini-calendários responsivos (Dom–Sáb) com cores por categoria, contador de eventos por mês, lista resumida clicável, seletor quando há múltiplos treinos no mesmo dia e atalho no cabeçalho de cada mês para abrir diretamente a `Grade Mensal` daquele mês.
+  * Estendido [TreinoCalendarGrid.tsx](file:///c:/Users/andre.gianotti/.gemini/antigravity/scratch/Gest%C3%A3o%20Assessoria%20Zez%C3%A9%20Moreira/src/components/treinos/TreinoCalendarGrid.tsx) com suporte opcional a `getStatusAtleta` e rolagem horizontal segura no mobile (`min-w-[660px]`).
+  * Integrado o alternador **`Cards / Kanban` | `Grade Mensal` | `Grade Anual`** em `TreinosView.tsx` (aplicando também o filtro de categoria às grades) e **`Cards` | `Grade Mensal` | `Grade Anual`** em `AtletaPortalView.tsx`, reutilizando `renderTreinoAtletaCard` dentro de um modal de detalhes com fluxo completo D47/D48/D49 ao clicar em eventos nas grades.
+* **Consequências Positivas:** Visão anual completa da temporada para Coordenação e Atletas sem duplicar regras de presença, sem alterações de schema SQL e com navegação fluida entre visão anual, mensal e detalhe/chamada do treino.

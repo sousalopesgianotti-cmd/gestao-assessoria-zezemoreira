@@ -24,6 +24,7 @@ import { DataService } from '@/lib/storage';
 import { buildWhatsAppTreinoMessage } from '@/lib/utils';
 import { TreinoCard } from './TreinoCard';
 import { TreinoCalendarGrid } from './TreinoCalendarGrid';
+import { TreinoYearGrid } from './TreinoYearGrid';
 import { TreinoFormModal } from './TreinoFormModal';
 import { TreinoPresencaModal } from './TreinoPresencaModal';
 
@@ -35,7 +36,7 @@ export function TreinosView({ atletas }: TreinosViewProps) {
   const [anoSelecionado, setAnoSelecionado] = useState<number>(2026);
   const [mesSelecionado, setMesSelecionado] = useState<number>(12); // Padrão: Dezembro de 2026
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas');
-  const [modoVisao, setModoVisao] = useState<'cards' | 'calendario'>('cards');
+  const [modoVisao, setModoVisao] = useState<'cards' | 'mensal' | 'anual'>('cards');
 
   const [treinos, setTreinos] = useState<TreinoEvento[]>([]);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
@@ -61,14 +62,25 @@ export function TreinosView({ atletas }: TreinosViewProps) {
     return () => window.removeEventListener('zeze_storage_updated', handleUpdate);
   }, []);
 
+  // Treinos filtrados por categoria (para as grades mensal e anual)
+  const treinosPorCategoria = treinos.filter(
+    (t) => categoriaFiltro === 'todas' || t.categoria === categoriaFiltro
+  );
+
   // Treinos filtrados pelo ano, mês e categoria
-  const treinosFiltrados = treinos.filter((t) => {
+  const treinosFiltrados = treinosPorCategoria.filter((t) => {
     const [ano, mes] = t.data.split('-').map(Number);
     if (ano !== anoSelecionado) return false;
     if (mesSelecionado !== 0 && mes !== mesSelecionado) return false;
-    if (categoriaFiltro !== 'todas' && t.categoria !== categoriaFiltro) return false;
     return true;
   });
+
+  const obterMesPadraoAno = (ano: number): number => {
+    const primeiro = treinosPorCategoria
+      .filter((t) => Number(t.data.split('-')[0]) === ano)
+      .sort((a, b) => a.data.localeCompare(b.data))[0];
+    return primeiro ? Number(primeiro.data.split('-')[1]) : 12;
+  };
 
   // Estatísticas gerais
   const totalTreinosAno = treinos.filter(t => Number(t.data.split('-')[0]) === anoSelecionado).length;
@@ -257,8 +269,8 @@ export function TreinosView({ atletas }: TreinosViewProps) {
             ))}
           </div>
 
-          {/* Alternador de Visão (Cards vs Grade de Calendário) */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs shrink-0 self-end lg:self-center">
+          {/* Alternador de Visão (Cards vs Grade Mensal vs Grade Anual) */}
+          <div className="flex items-center flex-wrap bg-slate-100 p-1 rounded-2xl border border-slate-200 text-xs shrink-0 self-end lg:self-center gap-0.5">
             <button
               type="button"
               onClick={() => setModoVisao('cards')}
@@ -275,17 +287,35 @@ export function TreinosView({ atletas }: TreinosViewProps) {
             <button
               type="button"
               onClick={() => {
-                setModoVisao('calendario');
-                if (mesSelecionado === 0) setMesSelecionado(12); // Padrão dezembro ao alternar
+                setModoVisao('mensal');
+                if (mesSelecionado === 0) {
+                  setMesSelecionado(obterMesPadraoAno(anoSelecionado));
+                }
               }}
               className={`px-3.5 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                modoVisao === 'calendario'
+                modoVisao === 'mensal'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <CalendarIcon className="w-3.5 h-3.5" />
               <span>Grade Mensal</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setModoVisao('anual');
+                setMesSelecionado(0);
+              }}
+              className={`px-3.5 py-1.5 rounded-xl font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                modoVisao === 'anual'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Grid className="w-3.5 h-3.5" />
+              <span>Grade Anual</span>
             </button>
           </div>
         </div>
@@ -298,7 +328,14 @@ export function TreinosView({ atletas }: TreinosViewProps) {
               <button
                 key={m.num}
                 type="button"
-                onClick={() => setMesSelecionado(m.num)}
+                onClick={() => {
+                  setMesSelecionado(m.num);
+                  if (m.num === 0 && modoVisao === 'mensal') {
+                    setModoVisao('anual');
+                  } else if (m.num !== 0 && modoVisao === 'anual') {
+                    setModoVisao('mensal');
+                  }
+                }}
                 className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-100 text-emerald-900 shadow-2xs border border-emerald-300'
@@ -312,7 +349,7 @@ export function TreinosView({ atletas }: TreinosViewProps) {
         </div>
       </div>
 
-      {/* 3. Área de Renderização (Cards ou Calendário) */}
+      {/* 3. Área de Renderização (Cards, Grade Mensal ou Grade Anual) */}
       {modoVisao === 'cards' ? (
         treinosFiltrados.length === 0 ? (
           <div className="bg-white rounded-3xl p-12 text-center border border-slate-200/90 shadow-sm space-y-3">
@@ -358,11 +395,24 @@ export function TreinosView({ atletas }: TreinosViewProps) {
             ))}
           </div>
         )
-      ) : (
+      ) : modoVisao === 'mensal' ? (
         <TreinoCalendarGrid
           ano={anoSelecionado}
-          mes={mesSelecionado === 0 ? 12 : mesSelecionado}
-          treinos={treinos}
+          mes={mesSelecionado === 0 ? obterMesPadraoAno(anoSelecionado) : mesSelecionado}
+          treinos={treinosPorCategoria}
+          onSelectTreino={(t) => {
+            setTreinoParaPresenca(t);
+            setIsPresencaModalOpen(true);
+          }}
+        />
+      ) : (
+        <TreinoYearGrid
+          ano={anoSelecionado}
+          treinos={treinosPorCategoria}
+          onSelectMes={(mes) => {
+            setMesSelecionado(mes);
+            setModoVisao('mensal');
+          }}
           onSelectTreino={(t) => {
             setTreinoParaPresenca(t);
             setIsPresencaModalOpen(true);
