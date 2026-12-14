@@ -3,7 +3,7 @@
 import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
 import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2 } from 'lucide-react';
-import { formatDate } from '@/lib/utils';
+import { compactarComprovanteMobile, formatDate } from '@/lib/utils';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
 import { ConfirmExclusaoDespesaModal } from './ConfirmExclusaoDespesaModal';
@@ -14,7 +14,9 @@ interface DespesasViewProps {
   mesSelecionado: number;
   anoSelecionado: number;
   onChangeMes: (mes: number, ano: number) => void;
-  onSaveDespesa: (despesa: Omit<Despesa, 'id'> & { id?: string }) => void;
+  onSaveDespesa: (
+    despesa: Omit<Despesa, 'id'> & { id?: string }
+  ) => Promise<{ synced: boolean; erro?: string } | void> | void;
   onDeleteDespesa: (id: string) => void;
 }
 
@@ -124,27 +126,23 @@ export function DespesasView({
     setIsModalOpen(true);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert('O arquivo selecionado deve ter até 5MB.');
-      return;
-    }
-
     setIsReadingFile(true);
-    setComprovanteNome(file.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      setComprovanteUrl(reader.result as string);
+    try {
+      const { url, nome } = await compactarComprovanteMobile(file);
+      setComprovanteUrl(url);
+      setComprovanteNome(nome);
+    } catch (err: any) {
+      alert(err?.message || 'Não foi possível processar o arquivo selecionado.');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    } finally {
       setIsReadingFile(false);
-    };
-    reader.onerror = () => {
-      setIsReadingFile(false);
-      alert('Não foi possível ler o arquivo selecionado.');
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleRemoverComprovante = (e: React.MouseEvent) => {
@@ -175,18 +173,26 @@ export function DespesasView({
     setIsModalOpen(false);
   };
 
-  const executarSalvamento = (payload: Omit<Despesa, 'id'> & { id?: string }) => {
+  const executarSalvamento = async (payload: Omit<Despesa, 'id'> & { id?: string }) => {
     setIsSubmitting(true);
 
     try {
-      onSaveDespesa(payload);
+      const resultado = await onSaveDespesa(payload);
 
       const partes = payload.data_despesa.split('-');
       const mesNome = partes.length === 3 ? mesesNomes[parseInt(partes[1], 10) - 1] : mesesNomes[mesSelecionado - 1];
       const anoLabel = partes.length === 3 ? partes[0] : String(anoSelecionado);
 
       const acaoTexto = payload.id ? 'atualizada' : 'salva';
-      setFeedbackMsg(`Despesa "${payload.descricao}" ${acaoTexto} em ${mesNome} / ${anoLabel} com sucesso!`);
+      if (resultado && !resultado.synced) {
+        setFeedbackMsg(
+          `Despesa "${payload.descricao}" gravada localmente em ${mesNome} / ${anoLabel}. ${resultado.erro || 'Sincronização em nuvem pendente.'}`
+        );
+      } else if (resultado?.erro) {
+        setFeedbackMsg(`Despesa "${payload.descricao}" ${acaoTexto} em ${mesNome} / ${anoLabel}: ${resultado.erro}`);
+      } else {
+        setFeedbackMsg(`Despesa "${payload.descricao}" ${acaoTexto} e sincronizada em ${mesNome} / ${anoLabel} com sucesso!`);
+      }
       setTimeout(() => setFeedbackMsg(null), 5000);
 
       resetForm();
@@ -231,7 +237,7 @@ export function DespesasView({
       }
     }
 
-    executarSalvamento(payload);
+    void executarSalvamento(payload);
   };
 
   return (
@@ -516,8 +522,9 @@ export function DespesasView({
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={resetForm}
-                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg disabled:opacity-50"
                 >
                   Cancelar
                 </button>
@@ -533,12 +540,12 @@ export function DespesasView({
                   {isSubmitting ? (
                     <>
                       <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Salvando Despesa...
+                      Salvando na nuvem...
                     </>
                   ) : isReadingFile ? (
                     <>
                       <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      Carregando Anexo...
+                      Compactando Anexo...
                     </>
                   ) : (
                     despesaEmEdicao ? 'Salvar Alterações' : 'Salvar Despesa'
@@ -655,7 +662,7 @@ export function DespesasView({
           if (edicaoPendenteConfirmacao) {
             const { payload } = edicaoPendenteConfirmacao;
             setEdicaoPendenteConfirmacao(null);
-            executarSalvamento(payload);
+            void executarSalvamento(payload);
           }
         }}
       />

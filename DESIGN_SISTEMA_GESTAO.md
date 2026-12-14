@@ -737,3 +737,13 @@
   * Estendido [TreinoCalendarGrid.tsx](file:///c:/Users/andre.gianotti/.gemini/antigravity/scratch/Gest%C3%A3o%20Assessoria%20Zez%C3%A9%20Moreira/src/components/treinos/TreinoCalendarGrid.tsx) com suporte opcional a `getStatusAtleta` e rolagem horizontal segura no mobile (`min-w-[660px]`).
   * Integrado o alternador **`Cards / Kanban` | `Grade Mensal` | `Grade Anual`** em `TreinosView.tsx` (aplicando também o filtro de categoria às grades) e **`Cards` | `Grade Mensal` | `Grade Anual`** em `AtletaPortalView.tsx`, reutilizando `renderTreinoAtletaCard` dentro de um modal de detalhes com fluxo completo D47/D48/D49 ao clicar em eventos nas grades.
 * **Consequências Positivas:** Visão anual completa da temporada para Coordenação e Atletas sem duplicar regras de presença, sem alterações de schema SQL e com navegação fluida entre visão anual, mensal e detalhe/chamada do treino.
+
+---
+
+### 47. Salvamento Assíncrono Aguardado e Proteção Contra Sobrescrita de Despesas no Sync (Decision D51)
+* **Data:** 13/12/2026
+* **Contexto:** Ao inserir despesa com imagem JPEG anexada no extrato, o registro entrava localmente, desaparecia segundos depois durante sincronização automática (`focus`/`visibilitychange`) e reaparecia após ~1 minuto. A corrida ocorria porque `saveDespesa` disparava o upsert da imagem bruta sem compactação em segundo plano (sem aguardar confirmação) e `sincronizarComSupabase` sobrescrevia o estado local antes da gravação concluir na nuvem.
+* **Decisão:**
+  * Adicionados `despesasPendentesUpsert`, `despesasProtegidasPosSave` e `despesasPendentesDelete` em [storage.ts](file:///c:/Users/andre.gianotti/.gemini/antigravity/scratch/Gest%C3%A3o%20Assessoria%20Zez%C3%A9%20Moreira/src/lib/storage.ts), somados a `persistirDespesaSupabase` sequencial e `saveDespesaAsync`, preservando no `sincronizarComSupabase` qualquer lançamento em trânsito ou recém-confirmado dentro da janela da leitura atual.
+  * Aplicado `compactarComprovanteMobile` ao upload de anexos em [DespesasView.tsx](file:///c:/Users/andre.gianotti/.gemini/antigravity/scratch/Gest%C3%A3o%20Assessoria%20Zez%C3%A9%20Moreira/src/components/finance/DespesasView.tsx) e tornado assíncrono o fluxo `handleSaveDespesa` ([page.tsx](file:///c:/Users/andre.gianotti/.gemini/antigravity/scratch/Gest%C3%A3o%20Assessoria%20Zez%C3%A9%20Moreira/src/app/page.tsx)) → `executarSalvamento` com feedback **`Salvando na nuvem...`** no botão até confirmação real.
+* **Consequências Positivas:** Elimina o efeito de "entra, some e volta", acelera o upload de imagens em celulares/desktop e mantém transparência ao administrador caso falhe a rede.

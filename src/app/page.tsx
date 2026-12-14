@@ -293,8 +293,10 @@ export default function Home() {
   };
 
   // Handlers Despesas
-  const handleSaveDespesa = (despesaData: Omit<Despesa, 'id'> & { id?: string }) => {
-    DataService.saveDespesa(despesaData);
+  const handleSaveDespesa = async (
+    despesaData: Omit<Despesa, 'id'> & { id?: string }
+  ): Promise<{ synced: boolean; erro?: string }> => {
+    const resultado = await DataService.saveDespesaAsync(despesaData);
     if (despesaData.data_despesa) {
       const partes = despesaData.data_despesa.split('-');
       if (partes.length === 3) {
@@ -304,11 +306,12 @@ export default function Home() {
           setMesDespesas(mes);
           setAnoDespesas(ano);
           loadData(mesSelecionado, anoSelecionado, mes, ano, mesCaixa, anoCaixa);
-          return;
+          return { synced: resultado.synced, erro: resultado.erro };
         }
       }
     }
     loadData();
+    return { synced: resultado.synced, erro: resultado.erro };
   };
 
   const handleDeleteDespesa = (id: string) => {

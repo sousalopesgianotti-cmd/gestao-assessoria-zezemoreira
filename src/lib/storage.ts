@@ -473,6 +473,71 @@ function serializarTreinoSupabase(t: TreinoEvento) {
   };
 }
 
+const despesasPendentesUpsert = new Map<string, Despesa>();
+const despesasProtegidasPosSave = new Map<string, { despesa: Despesa; salvoEm: number }>();
+const despesasPendentesDelete = new Set<string>();
+
+function limparDespesasProtegidasAntigas(agoraMs: number): void {
+  despesasProtegidasPosSave.forEach((entry, id) => {
+    if (agoraMs - entry.salvoEm > 20000) {
+      despesasProtegidasPosSave.delete(id);
+    }
+  });
+}
+
+async function persistirDespesaSupabase(
+  updated: Despesa
+): Promise<{ synced: boolean; erro?: string }> {
+  if (!isSupabaseConfigured || !supabase) {
+    despesasPendentesUpsert.delete(updated.id);
+    return { synced: true };
+  }
+
+  const sbClient = supabase;
+  try {
+    const payloadCompleto = serializarDespesaSupabase(updated);
+    const { error } = await sbClient.from('despesas').upsert(payloadCompleto, { onConflict: 'id' });
+    if (!error) {
+      return { synced: true };
+    }
+
+    console.warn('Tentando fallback no upsert de despesa no Supabase:', error.message);
+    const { comprovante_nome: _omitted, ...semNome } = payloadCompleto;
+    const { error: err2 } = await sbClient.from('despesas').upsert(semNome, { onConflict: 'id' });
+    if (!err2) {
+      return { synced: true };
+    }
+
+    const { comprovante_url: _omittedUrl, ...dadosBasicos } = semNome;
+    const { error: err3 } = await sbClient.from('despesas').upsert(dadosBasicos, { onConflict: 'id' });
+    if (!err3) {
+      return {
+        synced: true,
+        erro: 'Despesa salva na nuvem, mas o anexo excedeu o limite e ficou apenas neste navegador.',
+      };
+    }
+
+    console.error('Erro ao salvar despesa no Supabase:', err3);
+    return {
+      synced: false,
+      erro: 'Salva neste navegador, mas falhou ao enviar para a nuvem. Verifique a conexão.',
+    };
+  } catch (err: any) {
+    console.error('Erro inesperado ao salvar despesa no Supabase:', err);
+    return {
+      synced: false,
+      erro: 'Salva neste navegador, mas houve falha de rede ao sincronizar com a nuvem.',
+    };
+  } finally {
+    despesasPendentesUpsert.delete(updated.id);
+    despesasProtegidasPosSave.set(updated.id, {
+      despesa: updated,
+      salvoEm: Date.now(),
+    });
+    limparDespesasProtegidasAntigas(Date.now());
+  }
+}
+
 export const DataService = {
   isSupabaseConnected(): boolean {
     return Boolean(isSupabaseConfigured && supabase);
@@ -482,6 +547,7 @@ export const DataService = {
   async sincronizarComSupabase(): Promise<boolean> {
     if (!isSupabaseConfigured || !supabase) return false;
     isHydratingFromCloud = true;
+    const inicioSyncMs = Date.now();
     try {
       const [resAtletas, resPlanos, resMensalidades, resDespesas] = await Promise.all([
         supabase.from('atletas').select('*').order('matricula', { ascending: true }),
@@ -547,8 +613,35 @@ export const DataService = {
       }
       if (!resDespesas.error && resDespesas.data) {
         const excluidas = new Set(getStorageItem<string[]>(STORAGE_KEYS.DESPESAS_EXCLUIDAS, []));
-        const despesasNuvem = resDespesas.data.filter((d: any) => !excluidas.has(d.id)) as Despesa[];
-        const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(despesasNuvem);
+        const despesasNuvem = resDespesas.data.filter(
+          (d: any) => !excluidas.has(d.id) && !despesasPendentesDelete.has(d.id)
+        ) as Despesa[];
+
+        const mapaDespesas = new Map<string, Despesa>();
+        for (const d of despesasNuvem) {
+          mapaDespesas.set(d.id, d);
+        }
+
+        // Preserva lançamentos cuja gravação iniciou antes ou durante esta leitura da nuvem
+        limparDespesasProtegidasAntigas(Date.now());
+        despesasProtegidasPosSave.forEach((entry, id) => {
+          if (
+            entry.salvoEm >= inicioSyncMs - 2000 &&
+            !excluidas.has(id) &&
+            !despesasPendentesDelete.has(id)
+          ) {
+            mapaDespesas.set(id, entry.despesa);
+          }
+        });
+        despesasPendentesUpsert.forEach((despPendente, id) => {
+          if (!excluidas.has(id) && !despesasPendentesDelete.has(id)) {
+            mapaDespesas.set(id, despPendente);
+          }
+        });
+
+        const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(
+          Array.from(mapaDespesas.values())
+        );
         if (writeStorageIfChanged(STORAGE_KEYS.DESPESAS, despesasSanitizadas)) {
           alterou = true;
         }
@@ -1343,7 +1436,7 @@ export const DataService = {
     return lista;
   },
 
-  saveDespesa(despesa: Omit<Despesa, 'id'> & { id?: string }): Despesa {
+  _gravarDespesaLocal(despesa: Omit<Despesa, 'id'> & { id?: string }): Despesa {
     const rawList = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
     const { lista: despesas } = sanitizarDespesasDuplicadas(rawList);
     let updated: Despesa;
@@ -1406,6 +1499,10 @@ export const DataService = {
       }
     }
 
+    // Registra pendência antes mesmo de liberar o event loop para proteger contra sync concorrente
+    despesasPendentesDelete.delete(updated.id);
+    despesasPendentesUpsert.set(updated.id, updated);
+
     const salvouLocal = setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
     if (!salvouLocal && updated.comprovante_url) {
       // Fallback caso o arquivo base64 exceda a quota do navegador: tenta salvar os metadados essenciais
@@ -1424,30 +1521,32 @@ export const DataService = {
       );
     }
 
-    // Persistência em Nuvem (Supabase) com fallback para compatibilidade de schema
-    if (isSupabaseConfigured && supabase) {
-      const sbClient = supabase;
-      sbClient.from('despesas').upsert(updated).then(({ error }) => {
-        if (error) {
-          console.warn('Tentando fallback no upsert de despesa no Supabase:', error.message);
-          const { comprovante_nome: _omitted, ...semNome } = updated;
-          sbClient.from('despesas').upsert(semNome).then(({ error: err2 }) => {
-            if (err2) {
-              // Segundo fallback sem base64 caso ultrapasse o limite de payload
-              const { comprovante_url: _omittedUrl, ...dadosBasicos } = semNome;
-              sbClient.from('despesas').upsert(dadosBasicos).then(({ error: err3 }) => {
-                if (err3) console.error('Erro ao salvar despesa no Supabase:', err3);
-              });
-            }
-          });
-        }
-      });
-    }
-
     return updated;
   },
 
+  saveDespesa(despesa: Omit<Despesa, 'id'> & { id?: string }): Despesa {
+    const updated = this._gravarDespesaLocal(despesa);
+    void persistirDespesaSupabase(updated);
+    return updated;
+  },
+
+  async saveDespesaAsync(
+    despesa: Omit<Despesa, 'id'> & { id?: string }
+  ): Promise<{ despesa: Despesa; synced: boolean; erro?: string }> {
+    const updated = this._gravarDespesaLocal(despesa);
+    const resultado = await persistirDespesaSupabase(updated);
+    return {
+      despesa: updated,
+      synced: resultado.synced,
+      erro: resultado.erro,
+    };
+  },
+
   deleteDespesa(id: string): void {
+    despesasPendentesUpsert.delete(id);
+    despesasProtegidasPosSave.delete(id);
+    despesasPendentesDelete.add(id);
+
     const rawList = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
     const { lista: todasDespesas } = sanitizarDespesasDuplicadas(rawList);
     const despesasFiltradas = todasDespesas.filter(d => d.id !== id);
@@ -1462,9 +1561,16 @@ export const DataService = {
 
     // Persistência em Nuvem (Supabase)
     if (isSupabaseConfigured && supabase) {
-      supabase.from('despesas').delete().eq('id', id).then(({ error }) => {
-        if (error) console.error('Erro ao deletar despesa no Supabase:', error);
-      });
+      supabase
+        .from('despesas')
+        .delete()
+        .eq('id', id)
+        .then(({ error }) => {
+          despesasPendentesDelete.delete(id);
+          if (error) console.error('Erro ao deletar despesa no Supabase:', error);
+        });
+    } else {
+      despesasPendentesDelete.delete(id);
     }
   },
 
