@@ -1,4 +1,4 @@
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento } from '@/types';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento, FechamentoMesRegistro, MovimentoCaixinha, EstadoCaixaReserva, TipoMovimentoCaixinha, PastaFechamentoMes } from '@/types';
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS, INITIAL_TREINOS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { compareNamesAlphabetically } from './utils';
@@ -34,6 +34,7 @@ const STORAGE_KEYS = {
   SESSAO_TEMPORARIA: 'zeze_moreira_sessao_temporaria_v3',
   CREDENCIAIS_LEMBRADAS: 'zeze_moreira_credenciais_lembradas_v3',
   TREINOS: 'zeze_moreira_treinos_v1',
+  FECHAMENTO_CAIXINHA: 'zeze_moreira_fechamento_caixinha_v1',
 };
 
 function getStorageItem<T>(key: string, defaultValue: T): T {
@@ -476,6 +477,42 @@ function serializarTreinoSupabase(t: TreinoEvento) {
 const despesasPendentesUpsert = new Map<string, Despesa>();
 const despesasProtegidasPosSave = new Map<string, { despesa: Despesa; salvoEm: number }>();
 const despesasPendentesDelete = new Set<string>();
+let fechamentoCaixinhaPendente = false;
+let fechamentoCaixinhaProtegidoAteMs = 0;
+
+const ESTADO_CAIXA_RESERVA_PADRAO: EstadoCaixaReserva = {
+  fechamentos: [],
+  movimentos_caixinha: [],
+  updated_at: '2026-01-01T00:00:00.000Z',
+};
+
+async function persistirEstadoCaixaReservaSupabase(estado: EstadoCaixaReserva): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) {
+    fechamentoCaixinhaPendente = false;
+    return true;
+  }
+  try {
+    const { error } = await supabase.from('configuracoes').upsert(
+      {
+        chave: 'fechamento_caixinha_v1',
+        valor: estado,
+        updated_at: estado.updated_at,
+      },
+      { onConflict: 'chave' }
+    );
+    if (error) {
+      console.warn('Falha ao sincronizar fechamento/caixinha no Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('Erro de rede ao sincronizar fechamento/caixinha:', err);
+    return false;
+  } finally {
+    fechamentoCaixinhaPendente = false;
+    fechamentoCaixinhaProtegidoAteMs = Date.now() + 15000;
+  }
+}
 
 function limparDespesasProtegidasAntigas(agoraMs: number): void {
   despesasProtegidasPosSave.forEach((entry, id) => {
@@ -584,6 +621,25 @@ export const DataService = {
       const rowPix = configRows.find((c: any) => c.chave === 'pix_config');
       if (rowPix?.valor && rowPix.valor.chave && rowPix.valor.titular) {
         if (writeStorageIfChanged(STORAGE_KEYS.PIX_CONFIG, rowPix.valor as PixConfig)) {
+          alterou = true;
+        }
+      }
+
+      const rowFechamento = configRows.find((c: any) => c.chave === 'fechamento_caixinha_v1');
+      if (
+        rowFechamento?.valor &&
+        !fechamentoCaixinhaPendente &&
+        Date.now() > fechamentoCaixinhaProtegidoAteMs
+      ) {
+        const remotoCaixa = rowFechamento.valor as EstadoCaixaReserva;
+        const localCaixa = getStorageItem<EstadoCaixaReserva>(
+          STORAGE_KEYS.FECHAMENTO_CAIXINHA,
+          ESTADO_CAIXA_RESERVA_PADRAO
+        );
+        const remotoMaisNovo =
+          !localCaixa.updated_at ||
+          (remotoCaixa.updated_at && remotoCaixa.updated_at > localCaixa.updated_at);
+        if (remotoMaisNovo && writeStorageIfChanged(STORAGE_KEYS.FECHAMENTO_CAIXINHA, remotoCaixa)) {
           alterou = true;
         }
       }
@@ -803,10 +859,12 @@ export const DataService = {
         else detalhes.treinos = treinos.length;
       }
 
+      const estadoCaixa = this.getEstadoCaixaReserva();
       const agora = new Date().toISOString();
       const { error: pixError } = await supabase.from('configuracoes').upsert(
         [
           { chave: 'pix_config', valor: pixConfig, updated_at: agora },
+          { chave: 'fechamento_caixinha_v1', valor: estadoCaixa, updated_at: estadoCaixa.updated_at || agora },
           {
             chave: 'base_publicada_em',
             valor: { publicado_em: agora, origem: 'admin-pc', atletas: atletas.length },
@@ -1697,6 +1755,180 @@ export const DataService = {
       saldo_liquido,
       taxa_inadimplencia_percentual,
     };
+  },
+
+  // --- FECHAMENTO MENSAL EM PASTAS & CAIXINHA DE RESERVA ---
+  getEstadoCaixaReserva(): EstadoCaixaReserva {
+    const raw = getStorageItem<EstadoCaixaReserva>(
+      STORAGE_KEYS.FECHAMENTO_CAIXINHA,
+      ESTADO_CAIXA_RESERVA_PADRAO
+    );
+    return {
+      fechamentos: Array.isArray(raw?.fechamentos) ? raw.fechamentos : [],
+      movimentos_caixinha: Array.isArray(raw?.movimentos_caixinha) ? raw.movimentos_caixinha : [],
+      updated_at: raw?.updated_at || ESTADO_CAIXA_RESERVA_PADRAO.updated_at,
+    };
+  },
+
+  _salvarEstadoCaixaReserva(estado: EstadoCaixaReserva): EstadoCaixaReserva {
+    const atualizado: EstadoCaixaReserva = {
+      ...estado,
+      updated_at: new Date().toISOString(),
+    };
+    fechamentoCaixinhaPendente = true;
+    fechamentoCaixinhaProtegidoAteMs = Date.now() + 15000;
+    setStorageItem(STORAGE_KEYS.FECHAMENTO_CAIXINHA, atualizado);
+    void persistirEstadoCaixaReservaSupabase(atualizado);
+    return atualizado;
+  },
+
+  getPastasFechamentoAno(ano: number, incluirMesesVazios: boolean = false): PastaFechamentoMes[] {
+    const estado = this.getEstadoCaixaReserva();
+    const hoje = new Date();
+    const anoHoje = hoje.getFullYear();
+    const mesHoje = hoje.getMonth() + 1;
+    const pastas: PastaFechamentoMes[] = [];
+
+    for (let mes = 12; mes >= 1; mes--) {
+      const id = `${ano}-${String(mes).padStart(2, '0')}`;
+      const resumo = this.getResumoMes(mes, ano);
+      const despMes = this.getDespesas(mes, ano);
+      const fechamento = estado.fechamentos.find((f) => f.id === id) || null;
+      const temMovimento =
+        resumo.total_recebido > 0 ||
+        resumo.total_despesas > 0 ||
+        fechamento !== null ||
+        (ano === anoHoje && mes === mesHoje);
+
+      if (!incluirMesesVazios && !temMovimento) {
+        continue;
+      }
+
+      const divergencia_pos_fechamento = fechamento
+        ? Math.round(resumo.saldo_liquido * 100) !== Math.round(fechamento.saldo_liquido * 100)
+        : false;
+
+      pastas.push({
+        id,
+        mes,
+        ano,
+        resumo,
+        qtd_despesas: despMes.length,
+        fechamento,
+        divergencia_pos_fechamento,
+      });
+    }
+
+    return pastas;
+  },
+
+  fecharMesComCaixinha(params: {
+    mes: number;
+    ano: number;
+    valorCaixinha: number;
+    valorRetirada: number;
+    observacao?: string;
+  }): EstadoCaixaReserva {
+    const { mes, ano, valorCaixinha, valorRetirada, observacao } = params;
+    const competenciaId = `${ano}-${String(mes).padStart(2, '0')}`;
+    const resumo = this.getResumoMes(mes, ano);
+    const agora = new Date().toISOString();
+    const dataHoje = agora.slice(0, 10);
+    const estado = this.getEstadoCaixaReserva();
+
+    const caixinhaLimpa = Math.max(0, Number(valorCaixinha) || 0);
+    const retiradaLimpa = Math.max(0, Number(valorRetirada) || 0);
+
+    const novoFechamento: FechamentoMesRegistro = {
+      id: competenciaId,
+      mes,
+      ano,
+      status: 'fechado',
+      receitas_pagas: resumo.total_recebido,
+      despesas_totais: resumo.total_despesas,
+      saldo_liquido: resumo.saldo_liquido,
+      valor_caixinha: caixinhaLimpa,
+      valor_retirada: retiradaLimpa,
+      observacao: observacao?.trim() || undefined,
+      fechado_em: agora,
+    };
+
+    const fechamentosFiltrados = estado.fechamentos.filter((f) => f.id !== competenciaId);
+    fechamentosFiltrados.unshift(novoFechamento);
+
+    // Substitui eventual movimento anterior vinculado à mesma competência
+    const movimentosFiltrados = estado.movimentos_caixinha.filter(
+      (m) => m.competencia_id !== competenciaId
+    );
+
+    if (caixinhaLimpa > 0) {
+      const mesesNomes = [
+        'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+        'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+      ];
+      movimentosFiltrados.unshift({
+        id: `cx-${competenciaId}-${Date.now()}`,
+        tipo: 'sobra_mes',
+        valor: caixinhaLimpa,
+        descricao: `Sobra do fechamento de ${mesesNomes[mes - 1]} / ${ano}${
+          observacao?.trim() ? ` — ${observacao.trim()}` : ''
+        }`,
+        data: dataHoje,
+        competencia_id: competenciaId,
+        criado_em: agora,
+      });
+    }
+
+    return this._salvarEstadoCaixaReserva({
+      fechamentos: fechamentosFiltrados,
+      movimentos_caixinha: movimentosFiltrados,
+      updated_at: agora,
+    });
+  },
+
+  reabrirMesFechamento(mes: number, ano: number): EstadoCaixaReserva {
+    const competenciaId = `${ano}-${String(mes).padStart(2, '0')}`;
+    const estado = this.getEstadoCaixaReserva();
+    return this._salvarEstadoCaixaReserva({
+      fechamentos: estado.fechamentos.filter((f) => f.id !== competenciaId),
+      movimentos_caixinha: estado.movimentos_caixinha.filter(
+        (m) => m.competencia_id !== competenciaId
+      ),
+      updated_at: new Date().toISOString(),
+    });
+  },
+
+  registrarMovimentoCaixinha(params: {
+    tipo: Exclude<TipoMovimentoCaixinha, 'sobra_mes'>;
+    valor: number;
+    descricao: string;
+    data: string;
+  }): EstadoCaixaReserva {
+    const estado = this.getEstadoCaixaReserva();
+    const agora = new Date().toISOString();
+    const novoMov: MovimentoCaixinha = {
+      id: `cx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      tipo: params.tipo,
+      valor: Math.max(0, Number(params.valor) || 0),
+      descricao: params.descricao.trim(),
+      data: params.data || agora.slice(0, 10),
+      criado_em: agora,
+    };
+
+    return this._salvarEstadoCaixaReserva({
+      fechamentos: estado.fechamentos,
+      movimentos_caixinha: [novoMov, ...estado.movimentos_caixinha],
+      updated_at: agora,
+    });
+  },
+
+  excluirMovimentoCaixinha(id: string): EstadoCaixaReserva {
+    const estado = this.getEstadoCaixaReserva();
+    return this._salvarEstadoCaixaReserva({
+      fechamentos: estado.fechamentos,
+      movimentos_caixinha: estado.movimentos_caixinha.filter((m) => m.id !== id),
+      updated_at: new Date().toISOString(),
+    });
   },
 
   // --- GESTÃO DE USUÁRIOS E AUTENTICAÇÃO ---

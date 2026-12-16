@@ -187,4 +187,50 @@ export interface TreinoEvento {
   atualizado_em: string;
 }
 
+// ==========================================
+// Módulo de Fechamento em Pastas & Caixinha
+// ==========================================
+export interface FechamentoMesRegistro {
+  id: string; // "YYYY-MM"
+  mes: number;
+  ano: number;
+  status: 'fechado';
+  receitas_pagas: number;
+  despesas_totais: number;
+  saldo_liquido: number;
+  valor_caixinha: number;
+  valor_retirada: number;
+  observacao?: string;
+  fechado_em: string;
+}
+
+export type TipoMovimentoCaixinha = 'sobra_mes' | 'aporte_manual' | 'resgate';
+
+export interface MovimentoCaixinha {
+  id: string;
+  tipo: TipoMovimentoCaixinha;
+  valor: number;
+  descricao: string;
+  data: string; // YYYY-MM-DD
+  competencia_id?: string; // "YYYY-MM" quando originado de fechamento mensal
+  criado_em: string;
+}
+
+export interface EstadoCaixaReserva {
+  fechamentos: FechamentoMesRegistro[];
+  movimentos_caixinha: MovimentoCaixinha[];
+  updated_at: string;
+}
+
+export interface PastaFechamentoMes {
+  id: string; // "YYYY-MM"
+  mes: number;
+  ano: number;
+  resumo: ResumoFinanceiroMes;
+  qtd_despesas: number;
+  fechamento: FechamentoMesRegistro | null;
+  divergencia_pos_fechamento: boolean;
+}
+
+
 

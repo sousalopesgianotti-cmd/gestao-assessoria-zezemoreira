@@ -18,7 +18,7 @@ import { AlterarCredenciaisModal } from '@/components/auth/AlterarCredenciaisMod
 import { AtletaPortalView } from '@/components/athlete-portal/AtletaPortalView';
 import { useAuth } from '@/context/AuthContext';
 import { DataService, DEFAULT_PIX_CONFIG } from '@/lib/storage';
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura, TreinoEvento } from '@/types';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura, TreinoEvento, EstadoCaixaReserva, TipoMovimentoCaixinha } from '@/types';
 import { buildWhatsAppMessage, calcularItensVarreduraRegua, compareNamesAlphabetically } from '@/lib/utils';
 
 export default function Home() {
@@ -68,6 +68,11 @@ export default function Home() {
     saldo_liquido: 0,
     taxa_inadimplencia_percentual: 0,
   });
+  const [estadoCaixaReserva, setEstadoCaixaReserva] = useState<EstadoCaixaReserva>({
+    fechamentos: [],
+    movimentos_caixinha: [],
+    updated_at: '2026-01-01T00:00:00.000Z',
+  });
 
   // Configuração da Chave Pix & Cobrança
   const [pixConfig, setPixConfig] = useState<PixConfig>(DEFAULT_PIX_CONFIG);
@@ -116,6 +121,7 @@ export default function Home() {
     const wa = DataService.getWhatsAppStatus();
     const res = DataService.getResumoMes(mesCaixaAlvo, anoCaixaAlvo);
     const pix = DataService.getPixConfig();
+    const caixaReserva = DataService.getEstadoCaixaReserva();
 
     setPlanos(pl);
     setAtletas(atl);
@@ -128,6 +134,7 @@ export default function Home() {
     setWhatsAppStatus(wa);
     setResumo(res);
     setPixConfig(pix);
+    setEstadoCaixaReserva(caixaReserva);
   };
 
   const sincronizarAgora = async (forcar?: boolean) => {
@@ -527,9 +534,36 @@ export default function Home() {
             despesas={despesas}
             mesSelecionado={mesCaixa}
             anoSelecionado={anoCaixa}
+            estadoCaixaReserva={estadoCaixaReserva}
+            onGetPastasAno={(ano, incluirMesesVazios) =>
+              DataService.getPastasFechamentoAno(ano, incluirMesesVazios)
+            }
             onChangeMes={(mes, ano) => {
               setMesCaixa(mes);
               setAnoCaixa(ano);
+            }}
+            onFecharMes={(params) => {
+              const atualizado = DataService.fecharMesComCaixinha(params);
+              setEstadoCaixaReserva(atualizado);
+              loadData();
+            }}
+            onReabrirMes={(mes, ano) => {
+              const atualizado = DataService.reabrirMesFechamento(mes, ano);
+              setEstadoCaixaReserva(atualizado);
+              loadData();
+            }}
+            onRegistrarMovimentoCaixinha={(params: {
+              tipo: Exclude<TipoMovimentoCaixinha, 'sobra_mes'>;
+              valor: number;
+              descricao: string;
+              data: string;
+            }) => {
+              const atualizado = DataService.registrarMovimentoCaixinha(params);
+              setEstadoCaixaReserva(atualizado);
+            }}
+            onExcluirMovimentoCaixinha={(id) => {
+              const atualizado = DataService.excluirMovimentoCaixinha(id);
+              setEstadoCaixaReserva(atualizado);
             }}
           />
         )}
