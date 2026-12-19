@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Atleta, Plano } from '@/types';
+import { Atleta, Plano, AcaoMensalidadesExclusao } from '@/types';
 import { 
   Users, 
   UserPlus, 
@@ -35,7 +35,10 @@ interface AthleteListProps {
   atletas: Atleta[];
   planos: Plano[];
   onSaveAtleta: (atleta: Omit<Atleta, 'id'> & { id?: string }) => void;
-  onDeleteAtleta: (id: string) => void;
+  onDeleteAtleta: (
+    id: string,
+    opcoes?: { acaoMensalidadesAbertas?: AcaoMensalidadesExclusao }
+  ) => void;
   onToggleStatusAtleta?: (id: string) => void;
   onImportAtletas: (atletas: any[]) => void;
 }
@@ -72,7 +75,7 @@ export function AthleteList({
       }
     });
     return map;
-  }, []);
+  }, [atletas]);
 
   // Dias de vencimento disponíveis dinamicamente (padrões + reais da base)
   const diasDisponiveis = useMemo(() => {

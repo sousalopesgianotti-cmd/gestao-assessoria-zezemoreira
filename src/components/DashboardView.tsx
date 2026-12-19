@@ -43,6 +43,7 @@ export function DashboardView({
 }: DashboardViewProps) {
   const { ocultarValores, displayCurrency } = usePrivacy();
   const atletasAtivos = atletas.filter(a => a.status === 'ativo');
+  const atletasCadastradosIds = new Set(atletas.map(a => a.id));
   const atrasadas = mensalidades.filter(m => m.status === 'atrasado');
   const pendentesProximas = mensalidades.filter(m => m.status === 'pendente').slice(0, 5);
 
@@ -226,7 +227,14 @@ export function DashboardView({
                 return (
                   <div key={m.id} className="p-3 bg-rose-50/50 rounded-xl border border-rose-100 flex items-center justify-between">
                     <div>
-                      <p className="font-semibold text-xs text-slate-900">{m.atleta_nome}</p>
+                      <p className="font-semibold text-xs text-slate-900 flex items-center gap-1.5">
+                        <span>{m.atleta_nome}</span>
+                        {!atletasCadastradosIds.has(m.atleta_id) && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-slate-200 text-slate-700 border border-slate-300">
+                            Ex-atleta
+                          </span>
+                        )}
+                      </p>
                       <p className="text-[11px] text-slate-500">
                         Venceu em {formatDate(m.data_vencimento)} • {displayCurrency(m.valor)}
                       </p>
@@ -282,7 +290,14 @@ export function DashboardView({
               {pendentesProximas.map((m) => (
                 <div key={m.id} className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-between">
                   <div>
-                    <p className="font-semibold text-xs text-slate-900">{m.atleta_nome}</p>
+                    <p className="font-semibold text-xs text-slate-900 flex items-center gap-1.5">
+                      <span>{m.atleta_nome}</span>
+                      {!atletasCadastradosIds.has(m.atleta_id) && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-slate-200 text-slate-700 border border-slate-300">
+                          Ex-atleta
+                        </span>
+                      )}
+                    </p>
                     <p className="text-[11px] text-slate-500">
                       Vencimento: {formatDate(m.data_vencimento)}
                     </p>

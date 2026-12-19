@@ -23,6 +23,7 @@ import {
   getDiferencaDiasVencimento,
   resolverTipoCobranca
 } from '@/lib/utils';
+import { DataService } from '@/lib/storage';
 
 interface ReguaConfirmModalProps {
   isOpen: boolean;
@@ -292,8 +293,13 @@ export function ReguaConfirmModal({
                     </button>
 
                     <div className="min-w-0">
-                      <p className={`text-xs font-bold truncate ${item.selecionado ? 'text-slate-900' : 'text-slate-500'}`}>
-                        {m.atleta_nome || 'Atleta'}
+                      <p className={`text-xs font-bold truncate flex items-center gap-1.5 ${item.selecionado ? 'text-slate-900' : 'text-slate-500'}`}>
+                        <span className="truncate">{m.atleta_nome || 'Atleta'}</span>
+                        {DataService.isAtletaExcluidoId(m.atleta_id) && (
+                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-slate-200 text-slate-700 border border-slate-300 shrink-0">
+                            Ex-atleta
+                          </span>
+                        )}
                       </p>
                       <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
                         <span className="flex items-center gap-1 font-mono">

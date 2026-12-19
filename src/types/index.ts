@@ -232,5 +232,46 @@ export interface PastaFechamentoMes {
   divergencia_pos_fechamento: boolean;
 }
 
+// ==========================================
+// Exclusão Definitiva de Atletas (Tombstone D53)
+// ==========================================
+export type AcaoMensalidadesExclusao = 'cancelar_abertas' | 'manter_cobranca';
+
+export interface AtletaExcluidoRegistro {
+  id: string;
+  matricula?: number;
+  cpf?: string;
+  nome: string;
+  whatsapp?: string;
+  data_ingresso?: string;
+  dia_vencimento?: number;
+  plano_id?: string;
+  plano_nome?: string;
+  valor_mensalidade?: number;
+  excluido_em: string;
+  acao_mensalidades_abertas?: AcaoMensalidadesExclusao;
+  mensalidades_canceladas_ids?: string[];
+}
+
+export interface EstadoAtletasExcluidos {
+  registros: AtletaExcluidoRegistro[];
+  updated_at: string;
+}
+
+export interface ResumoExclusaoAtleta {
+  mesVigente: number;
+  anoVigente: number;
+  mensalidadesPagas: Mensalidade[];
+  mensalidadesPagasMesVigente: Mensalidade[];
+  totalPagoMesVigente: number;
+  totalPagoGeral: number;
+  mensalidadesAbertasCobraveis: Mensalidade[];
+  mensalidadesAVencerMesVigente: Mensalidade[];
+  mensalidadesAtrasadas: Mensalidade[];
+  totalAbertoCobravel: number;
+  mensalidadesAutoCanceladas: Mensalidade[];
+  exigeDecisaoFinanceira: boolean;
+}
+
 
 

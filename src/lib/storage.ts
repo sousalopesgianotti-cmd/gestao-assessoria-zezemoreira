@@ -1,4 +1,4 @@
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento, FechamentoMesRegistro, MovimentoCaixinha, EstadoCaixaReserva, TipoMovimentoCaixinha, PastaFechamentoMes } from '@/types';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento, FechamentoMesRegistro, MovimentoCaixinha, EstadoCaixaReserva, TipoMovimentoCaixinha, PastaFechamentoMes, AcaoMensalidadesExclusao, AtletaExcluidoRegistro, EstadoAtletasExcluidos, ResumoExclusaoAtleta } from '@/types';
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS, INITIAL_TREINOS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { compareNamesAlphabetically } from './utils';
@@ -22,7 +22,9 @@ export const DEFAULT_ADMIN_USER: Usuario = {
 const STORAGE_KEYS = {
   PLANOS: 'zeze_moreira_planos_v3',
   ATLETAS: 'zeze_moreira_atletas_v3',
+  ATLETAS_EXCLUIDOS: 'zeze_moreira_atletas_excluidos_v1',
   MENSALIDADES: 'zeze_moreira_mensalidades_v3',
+  MENSALIDADES_EXCLUIDAS: 'zeze_moreira_mensalidades_excluidas_v1',
   DESPESAS: 'zeze_moreira_despesas_v3',
   DESPESAS_EXCLUIDAS: 'zeze_moreira_despesas_excluidas_v1',
   DISPAROS: 'zeze_moreira_disparos_v3',
@@ -477,14 +479,139 @@ function serializarTreinoSupabase(t: TreinoEvento) {
 const despesasPendentesUpsert = new Map<string, Despesa>();
 const despesasProtegidasPosSave = new Map<string, { despesa: Despesa; salvoEm: number }>();
 const despesasPendentesDelete = new Set<string>();
+const atletasPendentesDelete = new Set<string>();
+const mensalidadesPendentesDelete = new Set<string>();
 let fechamentoCaixinhaPendente = false;
 let fechamentoCaixinhaProtegidoAteMs = 0;
+let atletasExcluidosPendente = false;
+let atletasExcluidosProtegidoAteMs = 0;
 
 const ESTADO_CAIXA_RESERVA_PADRAO: EstadoCaixaReserva = {
   fechamentos: [],
   movimentos_caixinha: [],
   updated_at: '2026-01-01T00:00:00.000Z',
 };
+
+const ESTADO_ATLETAS_EXCLUIDOS_PADRAO: EstadoAtletasExcluidos = {
+  registros: [],
+  updated_at: '2026-01-01T00:00:00.000Z',
+};
+
+function normalizarEstadoAtletasExcluidos(raw: any): EstadoAtletasExcluidos {
+  if (!raw || !Array.isArray(raw.registros)) {
+    return { ...ESTADO_ATLETAS_EXCLUIDOS_PADRAO };
+  }
+  const mapa = new Map<string, AtletaExcluidoRegistro>();
+  for (const item of raw.registros) {
+    if (!item || !item.id) continue;
+    mapa.set(item.id, {
+      ...item,
+      mensalidades_canceladas_ids: Array.isArray(item.mensalidades_canceladas_ids)
+        ? Array.from(new Set(item.mensalidades_canceladas_ids.filter(Boolean)))
+        : [],
+    });
+  }
+  return {
+    registros: Array.from(mapa.values()),
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : ESTADO_ATLETAS_EXCLUIDOS_PADRAO.updated_at,
+  };
+}
+
+function isAtletaNoTombstone(
+  atleta: Pick<Atleta, 'id' | 'matricula'>,
+  registros: AtletaExcluidoRegistro[]
+): boolean {
+  return registros.some(
+    (reg) =>
+      reg.id === atleta.id ||
+      (reg.matricula !== undefined &&
+        atleta.matricula !== undefined &&
+        Number(reg.matricula) === Number(atleta.matricula))
+  );
+}
+
+function mesclarEstadosAtletasExcluidos(
+  local: EstadoAtletasExcluidos,
+  remoto: EstadoAtletasExcluidos
+): EstadoAtletasExcluidos {
+  const mapa = new Map<string, AtletaExcluidoRegistro>();
+  const inserir = (reg: AtletaExcluidoRegistro) => {
+    const existente = mapa.get(reg.id);
+    if (!existente) {
+      mapa.set(reg.id, {
+        ...reg,
+        mensalidades_canceladas_ids: Array.from(new Set(reg.mensalidades_canceladas_ids || [])),
+      });
+      return;
+    }
+    const canceladasUniao = Array.from(
+      new Set([
+        ...(existente.mensalidades_canceladas_ids || []),
+        ...(reg.mensalidades_canceladas_ids || []),
+      ])
+    );
+    const maisRecente =
+      reg.excluido_em && (!existente.excluido_em || reg.excluido_em >= existente.excluido_em)
+        ? { ...existente, ...reg }
+        : { ...reg, ...existente };
+    mapa.set(reg.id, {
+      ...maisRecente,
+      mensalidades_canceladas_ids: canceladasUniao,
+    });
+  };
+
+  remoto.registros.forEach(inserir);
+  local.registros.forEach(inserir);
+
+  const updated_at =
+    local.updated_at >= remoto.updated_at ? local.updated_at : remoto.updated_at;
+
+  return {
+    registros: Array.from(mapa.values()),
+    updated_at,
+  };
+}
+
+function coletarMensalidadesCanceladasIds(estadoExcluidos: EstadoAtletasExcluidos): Set<string> {
+  const set = new Set<string>(getStorageItem<string[]>(STORAGE_KEYS.MENSALIDADES_EXCLUIDAS, []));
+  estadoExcluidos.registros.forEach((reg) => {
+    (reg.mensalidades_canceladas_ids || []).forEach((id) => {
+      if (id) set.add(id);
+    });
+  });
+  mensalidadesPendentesDelete.forEach((id) => set.add(id));
+  return set;
+}
+
+async function persistirEstadoAtletasExcluidosSupabase(
+  estado: EstadoAtletasExcluidos
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !supabase) {
+    atletasExcluidosPendente = false;
+    return true;
+  }
+  try {
+    const { error } = await supabase.from('configuracoes').upsert(
+      {
+        chave: 'atletas_excluidos_v1',
+        valor: estado,
+        updated_at: estado.updated_at,
+      },
+      { onConflict: 'chave' }
+    );
+    if (error) {
+      console.warn('Falha ao sincronizar atletas excluídos no Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('Erro de rede ao sincronizar atletas excluídos:', err);
+    return false;
+  } finally {
+    atletasExcluidosPendente = false;
+    atletasExcluidosProtegidoAteMs = Date.now() + 15000;
+  }
+}
 
 async function persistirEstadoCaixaReservaSupabase(estado: EstadoCaixaReserva): Promise<boolean> {
   if (!isSupabaseConfigured || !supabase) {
@@ -644,24 +771,68 @@ export const DataService = {
         }
       }
 
-      if (resAtletas.data && resAtletas.data.length > 0) {
-        const sortedAtletas = [...resAtletas.data].sort((a: any, b: any) => 
+      // Merge monotônico de atletas excluídos (nunca desfaz exclusão local ou remota)
+      const localExcluidos = this.getAtletasExcluidos();
+      const rowAtletasExcluidos = configRows.find((c: any) => c.chave === 'atletas_excluidos_v1');
+      const remotoExcluidos = normalizarEstadoAtletasExcluidos(rowAtletasExcluidos?.valor);
+      const excluidosMesclados = mesclarEstadosAtletasExcluidos(localExcluidos, remotoExcluidos);
+      if (writeStorageIfChanged(STORAGE_KEYS.ATLETAS_EXCLUIDOS, excluidosMesclados)) {
+        alterou = true;
+      }
+      if (
+        excluidosMesclados.registros.length > remotoExcluidos.registros.length &&
+        !atletasExcluidosPendente &&
+        Date.now() > atletasExcluidosProtegidoAteMs
+      ) {
+        void persistirEstadoAtletasExcluidosSupabase({
+          ...excluidosMesclados,
+          updated_at: new Date().toISOString(),
+        });
+      }
+
+      const mensalidadesCanceladasSet = coletarMensalidadesCanceladasIds(excluidosMesclados);
+      if (mensalidadesCanceladasSet.size > 0) {
+        writeStorageIfChanged(
+          STORAGE_KEYS.MENSALIDADES_EXCLUIDAS,
+          Array.from(mensalidadesCanceladasSet)
+        );
+      }
+
+      if (!resAtletas.error && resAtletas.data) {
+        const atletasAtivosNuvem = resAtletas.data.filter(
+          (a: any) =>
+            !atletasPendentesDelete.has(a.id) &&
+            !isAtletaNoTombstone(a, excluidosMesclados.registros)
+        );
+        const sortedAtletas = [...atletasAtivosNuvem].sort((a: any, b: any) => 
           compareNamesAlphabetically(a.nome, b.nome)
         );
         if (writeStorageIfChanged(STORAGE_KEYS.ATLETAS, sortedAtletas)) {
           alterou = true;
         }
-        const maxMat = resAtletas.data.reduce((max: number, a: any) => Math.max(max, a.matricula || 0), 0);
-        writeStorageIfChanged(STORAGE_KEYS.MAX_MATRICULA, Math.max(maxMat, 37));
+        const maxMatRemoto = resAtletas.data.reduce((max: number, a: any) => Math.max(max, a.matricula || 0), 0);
+        const maxMatExcluidos = excluidosMesclados.registros.reduce(
+          (max: number, r) => Math.max(max, r.matricula || 0),
+          0
+        );
+        const maxMatLocal = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37);
+        writeStorageIfChanged(
+          STORAGE_KEYS.MAX_MATRICULA,
+          Math.max(maxMatRemoto, maxMatExcluidos, maxMatLocal, 37)
+        );
       }
       if (resPlanos.data && resPlanos.data.length > 0) {
         if (writeStorageIfChanged(STORAGE_KEYS.PLANOS, resPlanos.data)) {
           alterou = true;
         }
       }
-      if (resMensalidades.data && resMensalidades.data.length > 0) {
+      if (!resMensalidades.error && resMensalidades.data) {
         const sortedMens = [...resMensalidades.data]
-          .filter((m: any) => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia))
+          .filter(
+            (m: any) =>
+              isCicloValidoCobranca(m.mes_referencia, m.ano_referencia) &&
+              !mensalidadesCanceladasSet.has(m.id)
+          )
           .sort((a: any, b: any) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
         if (writeStorageIfChanged(STORAGE_KEYS.MENSALIDADES, sortedMens)) {
           alterou = true;
@@ -775,12 +946,48 @@ export const DataService = {
     const erros: string[] = [];
     const planos = this.getPlanos();
     const atletas = this.getAtletas();
+    const estadoAtletasExcluidos = this.getAtletasExcluidos();
+    const mensalidadesCanceladasSet = coletarMensalidadesCanceladasIds(estadoAtletasExcluidos);
     const atletaIds = new Set(atletas.map((a) => a.id));
-    const mensalidades = this.getMensalidades().filter((m) => atletaIds.has(m.atleta_id));
+    const mensalidades = this.getMensalidades().filter((m) => !mensalidadesCanceladasSet.has(m.id));
     const despesas = this.getDespesas();
     const usuarios = this.getUsuarios();
     const treinos = this.getTreinos();
     const pixConfig = this.getPixConfig();
+
+    // Para mensalidades preservadas de ex-atletas, assegura linha técnica inativa no Supabase
+    // para satisfazer a FK de mensalidades sem violar o schema atual
+    const atletasSuporteFK: Atleta[] = [];
+    const idsSuporteAdicionados = new Set<string>();
+    const maxMatBase = Math.max(
+      getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37),
+      ...atletas.map((a) => a.matricula || 0),
+      ...estadoAtletasExcluidos.registros.map((r) => r.matricula || 0)
+    );
+    let fallbackMatSuporte = maxMatBase + 1000;
+    mensalidades.forEach((m) => {
+      if (!atletaIds.has(m.atleta_id) && !idsSuporteAdicionados.has(m.atleta_id)) {
+        const reg = estadoAtletasExcluidos.registros.find((r) => r.id === m.atleta_id);
+        idsSuporteAdicionados.add(m.atleta_id);
+        atletasSuporteFK.push({
+          id: m.atleta_id,
+          matricula: reg?.matricula ?? fallbackMatSuporte++,
+          nome: reg?.nome || m.atleta_nome || 'Ex-atleta',
+          cpf: reg?.cpf || '',
+          email: '',
+          whatsapp: reg?.whatsapp || m.atleta_whatsapp || '',
+          data_ingresso: reg?.data_ingresso || '2026-11-01',
+          dia_vencimento: reg?.dia_vencimento || 10,
+          plano_id: reg?.plano_id || '',
+          plano_nome: reg?.plano_nome,
+          valor_mensalidade: reg?.valor_mensalidade ?? m.valor ?? 0,
+          forma_pagamento_preferencial: 'Pix',
+          status: 'inativo',
+        });
+      }
+    });
+
+    const atletasParaUpsert = [...atletas, ...atletasSuporteFK];
 
     const detalhes = {
       planos: 0,
@@ -801,15 +1008,23 @@ export const DataService = {
         else detalhes.planos = planos.length;
       }
 
-      if (atletas.length > 0) {
+      if (atletasParaUpsert.length > 0) {
         const { error } = await supabase
           .from('atletas')
           .upsert(
-            atletas.map((a, idx) => serializarAtletaSupabase(a, idx + 1)),
+            atletasParaUpsert.map((a, idx) => serializarAtletaSupabase(a, idx + 1)),
             { onConflict: 'id' }
           );
         if (error) erros.push(`Atletas: ${error.message}`);
         else detalhes.atletas = atletas.length;
+      }
+
+      if (mensalidadesCanceladasSet.size > 0) {
+        const { error: delMensErr } = await supabase
+          .from('mensalidades')
+          .delete()
+          .in('id', Array.from(mensalidadesCanceladasSet));
+        if (delMensErr) erros.push(`Limpeza Mensalidades: ${delMensErr.message}`);
       }
 
       if (mensalidades.length > 0) {
@@ -866,6 +1081,11 @@ export const DataService = {
           { chave: 'pix_config', valor: pixConfig, updated_at: agora },
           { chave: 'fechamento_caixinha_v1', valor: estadoCaixa, updated_at: estadoCaixa.updated_at || agora },
           {
+            chave: 'atletas_excluidos_v1',
+            valor: estadoAtletasExcluidos,
+            updated_at: estadoAtletasExcluidos.updated_at || agora,
+          },
+          {
             chave: 'base_publicada_em',
             valor: { publicado_em: agora, origem: 'admin-pc', atletas: atletas.length },
             updated_at: agora,
@@ -909,14 +1129,34 @@ export const DataService = {
   },
 
   // --- ATLETAS ---
-  getAtletas(): Atleta[] {
-    const list = getStorageItem<Atleta[]>(STORAGE_KEYS.ATLETAS, INITIAL_ATLETAS);
-    let alterado = false;
+  getAtletasExcluidos(): EstadoAtletasExcluidos {
+    const raw = getStorageItem<EstadoAtletasExcluidos>(
+      STORAGE_KEYS.ATLETAS_EXCLUIDOS,
+      ESTADO_ATLETAS_EXCLUIDOS_PADRAO
+    );
+    return normalizarEstadoAtletasExcluidos(raw);
+  },
 
-    // Garante que todos os atletas oficiais do INITIAL_ATLETAS estejam integrados na base
+  isAtletaExcluidoId(atletaId: string): boolean {
+    if (!atletaId) return false;
+    const excluidos = this.getAtletasExcluidos();
+    return excluidos.registros.some((r) => r.id === atletaId);
+  },
+
+  getAtletas(): Atleta[] {
+    const excluidos = this.getAtletasExcluidos();
+    const rawList = getStorageItem<Atleta[]>(STORAGE_KEYS.ATLETAS, INITIAL_ATLETAS);
+    const list = rawList.filter((a) => !isAtletaNoTombstone(a, excluidos.registros));
+    let alterado = list.length !== rawList.length;
+
+    // Garante que apenas os atletas oficiais do INITIAL_ATLETAS que NÃO foram excluídos estejam na base
     INITIAL_ATLETAS.forEach(init => {
+      if (isAtletaNoTombstone(init, excluidos.registros)) {
+        return;
+      }
       const existe = list.some(
-        a => a.matricula === init.matricula || 
+        a => a.id === init.id ||
+             a.matricula === init.matricula || 
              (a.cpf && init.cpf && a.cpf.replace(/\D/g, '') === init.cpf.replace(/\D/g, ''))
       );
       if (!existe) {
@@ -957,13 +1197,15 @@ export const DataService = {
 
     if (alterado) {
       list.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
-      setStorageItem(STORAGE_KEYS.ATLETAS, list);
+      setStorageItem(STORAGE_KEYS.ATLETAS, list, true);
     }
 
     const currentMax = list.reduce((max, a) => Math.max(max, a.matricula || 0), 0);
+    const maxExcluidos = excluidos.registros.reduce((max, r) => Math.max(max, r.matricula || 0), 0);
     const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37);
-    if (currentMax > highestRegistered) {
-      setStorageItem(STORAGE_KEYS.MAX_MATRICULA, currentMax);
+    const novoMax = Math.max(currentMax, maxExcluidos);
+    if (novoMax > highestRegistered) {
+      setStorageItem(STORAGE_KEYS.MAX_MATRICULA, novoMax, true);
     }
 
     return list.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
@@ -991,7 +1233,11 @@ export const DataService = {
       // Novo Atleta: busca o maior número de matrícula e incrementa (nunca reutiliza)
       const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37);
       const currentMaxInList = atletas.reduce((max, a) => Math.max(max, a.matricula || 0), 0);
-      const nextMatricula = Math.max(highestRegistered, currentMaxInList, 37) + 1;
+      const maxExcluidos = this.getAtletasExcluidos().registros.reduce(
+        (max, r) => Math.max(max, r.matricula || 0),
+        0
+      );
+      const nextMatricula = Math.max(highestRegistered, currentMaxInList, maxExcluidos, 37) + 1;
 
       setStorageItem(STORAGE_KEYS.MAX_MATRICULA, nextMatricula);
 
@@ -1073,30 +1319,220 @@ export const DataService = {
     return atletas[index];
   },
 
-  deleteAtleta(id: string): void {
+  getResumoExclusaoAtleta(atletaId: string): ResumoExclusaoAtleta {
+    const now = new Date();
+    const mesVigente = now.getMonth() + 1;
+    const anoVigente = now.getFullYear();
+
+    // Garante que a competência vigente esteja sincronizada antes da avaliação
+    if (isCicloValidoCobranca(mesVigente, anoVigente)) {
+      this.sincronizarMensalidadesDoCiclo(mesVigente, anoVigente);
+    }
+
+    const competenciaVigente = anoVigente * 100 + mesVigente;
+    const doAtleta = this.getMensalidades()
+      .filter((m) => m.atleta_id === atletaId)
+      .sort((a, b) => {
+        const compA = a.ano_referencia * 100 + a.mes_referencia;
+        const compB = b.ano_referencia * 100 + b.mes_referencia;
+        return compA - compB;
+      });
+
+    const mensalidadesPagas: Mensalidade[] = [];
+    const mensalidadesPagasMesVigente: Mensalidade[] = [];
+    const mensalidadesAbertasCobraveis: Mensalidade[] = [];
+    const mensalidadesAVencerMesVigente: Mensalidade[] = [];
+    const mensalidadesAtrasadas: Mensalidade[] = [];
+    const mensalidadesAutoCanceladas: Mensalidade[] = [];
+
+    doAtleta.forEach((m) => {
+      const compM = m.ano_referencia * 100 + m.mes_referencia;
+      if (m.status === 'pago') {
+        mensalidadesPagas.push(m);
+        if (
+          compM === competenciaVigente ||
+          pagamentoPertenceAoCaixaMes(m, mesVigente, anoVigente)
+        ) {
+          mensalidadesPagasMesVigente.push(m);
+        }
+        return;
+      }
+
+      // Mensalidades isentas (R$ 0,00) não pagas ou de meses futuros não pagos são canceladas automaticamente
+      if (Number(m.valor) <= 0 || compM > competenciaVigente) {
+        mensalidadesAutoCanceladas.push(m);
+        return;
+      }
+
+      // Mensalidade em aberto (> R$ 0) no mês vigente (a vencer) ou em atraso -> exige decisão do admin
+      mensalidadesAbertasCobraveis.push(m);
+      if (m.status === 'atrasado') {
+        mensalidadesAtrasadas.push(m);
+      } else {
+        mensalidadesAVencerMesVigente.push(m);
+      }
+    });
+
+    const totalPagoMesVigente = mensalidadesPagasMesVigente.reduce((acc, m) => acc + Number(m.valor || 0), 0);
+    const totalPagoGeral = mensalidadesPagas.reduce((acc, m) => acc + Number(m.valor || 0), 0);
+    const totalAbertoCobravel = mensalidadesAbertasCobraveis.reduce((acc, m) => acc + Number(m.valor || 0), 0);
+
+    return {
+      mesVigente,
+      anoVigente,
+      mensalidadesPagas,
+      mensalidadesPagasMesVigente,
+      totalPagoMesVigente,
+      totalPagoGeral,
+      mensalidadesAbertasCobraveis,
+      mensalidadesAVencerMesVigente,
+      mensalidadesAtrasadas,
+      totalAbertoCobravel,
+      mensalidadesAutoCanceladas,
+      exigeDecisaoFinanceira: mensalidadesAbertasCobraveis.length > 0,
+    };
+  },
+
+  deleteAtleta(
+    id: string,
+    opcoes?: { acaoMensalidadesAbertas?: AcaoMensalidadesExclusao }
+  ): void {
     const atletas = this.getAtletas();
     const atleta = atletas.find(a => a.id === id);
-    if (atleta) {
-      // Garante que o contador nunca regrida para que a matrícula fique aposentada
+    const resumo = this.getResumoExclusaoAtleta(id);
+
+    const acaoEfetiva: AcaoMensalidadesExclusao | undefined = resumo.exigeDecisaoFinanceira
+      ? opcoes?.acaoMensalidadesAbertas || 'cancelar_abertas'
+      : undefined;
+
+    const idsCanceladas = new Set<string>(resumo.mensalidadesAutoCanceladas.map((m) => m.id));
+    if (acaoEfetiva === 'cancelar_abertas') {
+      resumo.mensalidadesAbertasCobraveis.forEach((m) => idsCanceladas.add(m.id));
+    }
+
+    const temMensalidadePreservada =
+      resumo.mensalidadesPagas.length > 0 ||
+      (acaoEfetiva === 'manter_cobranca' && resumo.mensalidadesAbertasCobraveis.length > 0);
+
+    const agora = new Date().toISOString();
+
+    // 1. Garante aposentadoria permanente da matrícula
+    if (atleta?.matricula) {
       const highestRegistered = getStorageItem<number>(STORAGE_KEYS.MAX_MATRICULA, 37);
-      if (atleta.matricula && atleta.matricula >= highestRegistered) {
-        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, atleta.matricula);
+      if (atleta.matricula >= highestRegistered) {
+        setStorageItem(STORAGE_KEYS.MAX_MATRICULA, atleta.matricula, true);
       }
     }
-    const filtrados = atletas.filter(a => a.id !== id);
-    setStorageItem(STORAGE_KEYS.ATLETAS, filtrados);
 
-    // Persistência em Nuvem (Supabase)
-    if (isSupabaseConfigured && supabase) {
-      supabase.from('atletas').delete().eq('id', id).then(({ error }) => {
-        if (error) console.error('Erro ao deletar atleta no Supabase:', error);
-      });
+    // 2. Registra tombstone local e marca proteção contra corrida de sync
+    atletasPendentesDelete.add(id);
+    idsCanceladas.forEach((mensId) => mensalidadesPendentesDelete.add(mensId));
+
+    const estadoExcluidosAtual = this.getAtletasExcluidos();
+    const novoRegistro: AtletaExcluidoRegistro = {
+      id,
+      matricula: atleta?.matricula,
+      cpf: atleta?.cpf,
+      nome: atleta?.nome || 'Atleta excluído',
+      whatsapp: atleta?.whatsapp,
+      data_ingresso: atleta?.data_ingresso,
+      dia_vencimento: atleta?.dia_vencimento,
+      plano_id: atleta?.plano_id,
+      plano_nome: atleta?.plano_nome,
+      valor_mensalidade: atleta?.valor_mensalidade,
+      excluido_em: agora,
+      acao_mensalidades_abertas: acaoEfetiva,
+      mensalidades_canceladas_ids: Array.from(idsCanceladas),
+    };
+    const novoEstadoExcluidos: EstadoAtletasExcluidos = {
+      registros: [
+        ...estadoExcluidosAtual.registros.filter((r) => r.id !== id),
+        novoRegistro,
+      ],
+      updated_at: agora,
+    };
+    atletasExcluidosPendente = true;
+    atletasExcluidosProtegidoAteMs = Date.now() + 15000;
+    setStorageItem(STORAGE_KEYS.ATLETAS_EXCLUIDOS, novoEstadoExcluidos, true);
+
+    if (idsCanceladas.size > 0) {
+      const mensExcluidas = new Set<string>(
+        getStorageItem<string[]>(STORAGE_KEYS.MENSALIDADES_EXCLUIDAS, [])
+      );
+      idsCanceladas.forEach((mensId) => mensExcluidas.add(mensId));
+      setStorageItem(STORAGE_KEYS.MENSALIDADES_EXCLUIDAS, Array.from(mensExcluidas), true);
     }
 
-    // Remove mensalidades pendentes do atleta excluído para manter integridade contábil
-    const mensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
-    const mensalidadesFiltradas = mensalidades.filter(m => m.atleta_id !== id || m.status === 'pago');
-    setStorageItem(STORAGE_KEYS.MENSALIDADES, mensalidadesFiltradas);
+    // 3. Remove atleta imediatamente da lista local
+    const filtrados = atletas.filter(a => a.id !== id);
+    setStorageItem(STORAGE_KEYS.ATLETAS, filtrados, true);
+
+    // 4. Atualiza mensalidades locais preservando pagas e (quando escolhido) abertas mantidas em cobrança
+    const mensalidadesAtuais = getStorageItem<Mensalidade[]>(
+      STORAGE_KEYS.MENSALIDADES,
+      INITIAL_MENSALIDADES
+    );
+    const mensalidadesFiltradas = mensalidadesAtuais.filter((m) => !idsCanceladas.has(m.id));
+    setStorageItem(STORAGE_KEYS.MENSALIDADES, mensalidadesFiltradas, true);
+
+    // 5. Remove eventual credencial específica de portal do atleta
+    const usuarios = this.getUsuarios();
+    const usuariosFiltrados = usuarios.filter(
+      (u) => !(u.papel === 'atleta' && (u.atleta_id === id || (atleta?.matricula && u.matricula_atleta === atleta.matricula)))
+    );
+    if (usuariosFiltrados.length !== usuarios.length) {
+      setStorageItem(STORAGE_KEYS.USUARIOS, usuariosFiltrados, true);
+    }
+
+    // Notifica a interface imediatamente após todas as gravações locais atômicas
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('zeze_storage_updated'));
+    }
+
+    // 6. Persistência em Nuvem (Supabase) preservando integridade contábil (sem disparar ON DELETE CASCADE sobre pagas/mantidas)
+    if (isSupabaseConfigured && supabase) {
+      const sb = supabase;
+      void persistirEstadoAtletasExcluidosSupabase(novoEstadoExcluidos);
+
+      const listaCanceladas = Array.from(idsCanceladas);
+      const removerCanceladasPromise =
+        listaCanceladas.length > 0
+          ? Promise.resolve(sb.from('mensalidades').delete().in('id', listaCanceladas))
+              .then(({ error }) => {
+                if (error) console.error('Erro ao cancelar mensalidades no Supabase:', error);
+              })
+              .finally(() => {
+                listaCanceladas.forEach((mensId) => mensalidadesPendentesDelete.delete(mensId));
+              })
+          : Promise.resolve();
+
+      void removerCanceladasPromise.then(() => {
+        if (temMensalidadePreservada) {
+          // Mantém linha técnica como inativa no Postgres para não acionar ON DELETE CASCADE nas mensalidades pagas/mantidas
+          return Promise.resolve(
+            sb.from('atletas').update({ status: 'inativo' }).eq('id', id)
+          )
+            .then(({ error }) => {
+              if (error) console.warn('Erro ao inativar linha técnica do atleta no Supabase:', error);
+            })
+            .finally(() => {
+              atletasPendentesDelete.delete(id);
+            });
+        }
+
+        // Sem mensalidades a preservar: pode deletar fisicamente no Supabase
+        return Promise.resolve(sb.from('atletas').delete().eq('id', id))
+          .then(({ error }) => {
+            if (error) console.error('Erro ao deletar atleta no Supabase:', error);
+          })
+          .finally(() => {
+            atletasPendentesDelete.delete(id);
+          });
+      });
+    } else {
+      atletasPendentesDelete.delete(id);
+      idsCanceladas.forEach((mensId) => mensalidadesPendentesDelete.delete(mensId));
+    }
   },
 
   getHistoricoFinanceiroAtleta(atletaId: string): {
@@ -1183,8 +1619,14 @@ export const DataService = {
 
     const possuiBaseLocalMensalidades =
       typeof window !== 'undefined' && localStorage.getItem(STORAGE_KEYS.MENSALIDADES) !== null;
+    const excluidos = this.getAtletasExcluidos();
+    const mensalidadesCanceladasSet = coletarMensalidadesCanceladasIds(excluidos);
     const todasMensalidades = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES)
-      .filter(m => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia));
+      .filter(
+        (m) =>
+          isCicloValidoCobranca(m.mes_referencia, m.ano_referencia) &&
+          !mensalidadesCanceladasSet.has(m.id)
+      );
     const atletasAtivos = this.getAtletas().filter(a => a.status === 'ativo');
     let alterado = false;
     const novasMensalidades: Mensalidade[] = [];
@@ -1257,6 +1699,24 @@ export const DataService = {
             atualizadasPendentes.push(existente);
             alterado = true;
           }
+        }
+      }
+    });
+
+    // Atualiza status de vencimento (pendente -> atrasado) para cobranças mantidas de ex-atletas neste ciclo
+    const atletasAtivosIds = new Set(atletasAtivos.map((a) => a.id));
+    todasMensalidades.forEach((m, idx) => {
+      if (
+        m.mes_referencia === mes &&
+        m.ano_referencia === ano &&
+        !atletasAtivosIds.has(m.atleta_id) &&
+        m.status !== 'pago'
+      ) {
+        const statusCalculado = m.data_vencimento < hoje ? 'atrasado' : 'pendente';
+        if (m.status !== statusCalculado) {
+          todasMensalidades[idx] = { ...m, status: statusCalculado };
+          atualizadasPendentes.push(todasMensalidades[idx]);
+          alterado = true;
         }
       }
     });
@@ -1337,8 +1797,13 @@ export const DataService = {
     }
     // Sempre assegura que apenas o ciclo oficial a partir de Dezembro/2026 esteja sincronizado
     this.sincronizarMensalidadesDoCiclo(12, 2026);
+    const mensalidadesCanceladasSet = coletarMensalidadesCanceladasIds(this.getAtletasExcluidos());
     const todas = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES)
-      .filter(m => isCicloValidoCobranca(m.mes_referencia, m.ano_referencia));
+      .filter(
+        (m) =>
+          isCicloValidoCobranca(m.mes_referencia, m.ano_referencia) &&
+          !mensalidadesCanceladasSet.has(m.id)
+      );
     return todas.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
   },
 

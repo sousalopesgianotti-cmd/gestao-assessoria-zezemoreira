@@ -18,7 +18,7 @@ import { AlterarCredenciaisModal } from '@/components/auth/AlterarCredenciaisMod
 import { AtletaPortalView } from '@/components/athlete-portal/AtletaPortalView';
 import { useAuth } from '@/context/AuthContext';
 import { DataService, DEFAULT_PIX_CONFIG } from '@/lib/storage';
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura, TreinoEvento, EstadoCaixaReserva, TipoMovimentoCaixinha } from '@/types';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, ItemVarredura, TreinoEvento, EstadoCaixaReserva, TipoMovimentoCaixinha, AcaoMensalidadesExclusao } from '@/types';
 import { buildWhatsAppMessage, calcularItensVarreduraRegua, compareNamesAlphabetically } from '@/lib/utils';
 
 export default function Home() {
@@ -221,8 +221,11 @@ export default function Home() {
     }
   };
 
-  const handleDeleteAtleta = (id: string) => {
-    DataService.deleteAtleta(id);
+  const handleDeleteAtleta = (
+    id: string,
+    opcoes?: { acaoMensalidadesAbertas?: AcaoMensalidadesExclusao }
+  ) => {
+    DataService.deleteAtleta(id, opcoes);
     loadData();
   };
 

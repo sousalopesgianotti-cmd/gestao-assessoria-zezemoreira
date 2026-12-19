@@ -84,6 +84,11 @@ export function MensalidadesView({
   const totalPendente = mensalidades.filter(m => m.status === 'pendente').reduce((acc, m) => acc + m.valor, 0);
   const totalAtrasado = mensalidades.filter(m => m.status === 'atrasado').reduce((acc, m) => acc + m.valor, 0);
 
+  // Mapa de atletas cadastrados para sinalizar cobranças preservadas de ex-atletas
+  const atletasCadastradosIds = useMemo(() => {
+    return new Set(atletas.map((a) => a.id));
+  }, [atletas]);
+
   // Dias de vencimento disponíveis dinamicamente (padrões + reais da lista)
   const diasDisponiveis = useMemo(() => {
     return buildVencimentoDiasOptions(mensalidades.map(m => extractDiaVencimento(m.data_vencimento)));
@@ -408,6 +413,7 @@ export function MensalidadesView({
               ) : (
                 filteredMensalidades.map((m) => {
                   const isIsento = m.valor <= 0;
+                  const isExAtleta = !atletasCadastradosIds.has(m.atleta_id);
                   const isElegivel =
                     m.status !== 'pago' &&
                     !isIsento &&
@@ -449,7 +455,17 @@ export function MensalidadesView({
                       </td>
                       {/* Atleta Info */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="font-semibold text-slate-900 whitespace-nowrap">{m.atleta_nome}</div>
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="font-semibold text-slate-900 whitespace-nowrap">{m.atleta_nome}</span>
+                          {isExAtleta && (
+                            <span
+                              title="Atleta excluído do cadastro — mensalidade mantida para controle financeiro/cobrança"
+                              className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-slate-200 text-slate-700 border border-slate-300"
+                            >
+                              Ex-atleta
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] font-mono text-slate-500 whitespace-nowrap">
                           {formatPhone(m.atleta_whatsapp || '')}
                         </div>
