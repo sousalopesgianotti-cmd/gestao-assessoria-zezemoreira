@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Atleta, Plano, AcaoMensalidadesExclusao } from '@/types';
+import { Atleta, Plano, Mensalidade, AcaoMensalidadesExclusao } from '@/types';
 import { 
   Users, 
   UserPlus, 
@@ -34,6 +34,7 @@ import { DataService } from '@/lib/storage';
 interface AthleteListProps {
   atletas: Atleta[];
   planos: Plano[];
+  mensalidades?: Mensalidade[];
   onSaveAtleta: (atleta: Omit<Atleta, 'id'> & { id?: string }) => void;
   onDeleteAtleta: (
     id: string,
@@ -46,6 +47,7 @@ interface AthleteListProps {
 export function AthleteList({
   atletas,
   planos,
+  mensalidades: mensalidadesProp,
   onSaveAtleta,
   onDeleteAtleta,
   onToggleStatusAtleta,
@@ -65,17 +67,17 @@ export function AthleteList({
   const [athleteToDelete, setAthleteToDelete] = useState<Atleta | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
-  // Mapa de débitos atrasados O(1) para performance instantânea
+  // Mapa de débitos atrasados O(1) para performance instantânea (sem efeito colateral de sync)
   const atrasadosPorAtleta = useMemo(() => {
-    const mensalidades = DataService.getMensalidades();
+    const listaMensalidades = mensalidadesProp ?? DataService.getMensalidades();
     const map = new Map<string, number>();
-    mensalidades.forEach(m => {
+    listaMensalidades.forEach(m => {
       if (m.status === 'atrasado') {
         map.set(m.atleta_id, (map.get(m.atleta_id) || 0) + m.valor);
       }
     });
     return map;
-  }, [atletas]);
+  }, [mensalidadesProp]);
 
   // Dias de vencimento disponíveis dinamicamente (padrões + reais da base)
   const diasDisponiveis = useMemo(() => {

@@ -487,6 +487,7 @@ export default function Home() {
           <AthleteList
             atletas={atletas}
             planos={planos}
+            mensalidades={todasMensalidades}
             onSaveAtleta={handleSaveAtleta}
             onDeleteAtleta={handleDeleteAtleta}
             onToggleStatusAtleta={handleToggleStatusAtleta}

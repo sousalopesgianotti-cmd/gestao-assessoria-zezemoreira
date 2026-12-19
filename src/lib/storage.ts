@@ -481,6 +481,7 @@ const despesasProtegidasPosSave = new Map<string, { despesa: Despesa; salvoEm: n
 const despesasPendentesDelete = new Set<string>();
 const atletasPendentesDelete = new Set<string>();
 const mensalidadesPendentesDelete = new Set<string>();
+const mensalidadesBaixaCanceladaLocal = new Set<string>();
 let fechamentoCaixinhaPendente = false;
 let fechamentoCaixinhaProtegidoAteMs = 0;
 let atletasExcluidosPendente = false;
@@ -524,8 +525,8 @@ function isAtletaNoTombstone(
   return registros.some(
     (reg) =>
       reg.id === atleta.id ||
-      (reg.matricula !== undefined &&
-        atleta.matricula !== undefined &&
+      (reg.matricula != null &&
+        atleta.matricula != null &&
         Number(reg.matricula) === Number(atleta.matricula))
   );
 }
@@ -776,7 +777,12 @@ export const DataService = {
       const rowAtletasExcluidos = configRows.find((c: any) => c.chave === 'atletas_excluidos_v1');
       const remotoExcluidos = normalizarEstadoAtletasExcluidos(rowAtletasExcluidos?.valor);
       const excluidosMesclados = mesclarEstadosAtletasExcluidos(localExcluidos, remotoExcluidos);
-      if (writeStorageIfChanged(STORAGE_KEYS.ATLETAS_EXCLUIDOS, excluidosMesclados)) {
+      const jaTinhaTombstoneLocal =
+        typeof window !== 'undefined' && localStorage.getItem(STORAGE_KEYS.ATLETAS_EXCLUIDOS) !== null;
+      if (
+        (excluidosMesclados.registros.length > 0 || jaTinhaTombstoneLocal) &&
+        writeStorageIfChanged(STORAGE_KEYS.ATLETAS_EXCLUIDOS, excluidosMesclados)
+      ) {
         alterou = true;
       }
       if (
@@ -798,7 +804,7 @@ export const DataService = {
         );
       }
 
-      if (!resAtletas.error && resAtletas.data) {
+      if (!resAtletas.error && resAtletas.data && resAtletas.data.length > 0) {
         const atletasAtivosNuvem = resAtletas.data.filter(
           (a: any) =>
             !atletasPendentesDelete.has(a.id) &&
@@ -826,13 +832,38 @@ export const DataService = {
           alterou = true;
         }
       }
-      if (!resMensalidades.error && resMensalidades.data) {
+      if (!resMensalidades.error && resMensalidades.data && resMensalidades.data.length > 0) {
+        // Protege mensalidades já pagas localmente contra eventual downgrade de cache remoto desatualizado
+        const locaisMens = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, []);
+        const pagasLocaisPorId = new Map<string, Mensalidade>();
+        const pagasLocaisPorChave = new Map<string, Mensalidade>();
+        locaisMens.forEach((lm) => {
+          if (lm.status === 'pago' && !mensalidadesBaixaCanceladaLocal.has(lm.id)) {
+            pagasLocaisPorId.set(lm.id, lm);
+            pagasLocaisPorChave.set(
+              `${lm.atleta_id}_${lm.ano_referencia}_${lm.mes_referencia}`,
+              lm
+            );
+          }
+        });
+
         const sortedMens = [...resMensalidades.data]
           .filter(
             (m: any) =>
               isCicloValidoCobranca(m.mes_referencia, m.ano_referencia) &&
               !mensalidadesCanceladasSet.has(m.id)
           )
+          .map((m: any) => {
+            if (m.status !== 'pago') {
+              const pagaLocal =
+                pagasLocaisPorId.get(m.id) ||
+                pagasLocaisPorChave.get(`${m.atleta_id}_${m.ano_referencia}_${m.mes_referencia}`);
+              if (pagaLocal) {
+                return pagaLocal;
+              }
+            }
+            return m;
+          })
           .sort((a: any, b: any) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
         if (writeStorageIfChanged(STORAGE_KEYS.MENSALIDADES, sortedMens)) {
           alterou = true;
@@ -1319,19 +1350,21 @@ export const DataService = {
     return atletas[index];
   },
 
+  // Leitura 100% pura (sem efeitos colaterais nem geração/alteração de mensalidades de outros atletas)
   getResumoExclusaoAtleta(atletaId: string): ResumoExclusaoAtleta {
     const now = new Date();
     const mesVigente = now.getMonth() + 1;
     const anoVigente = now.getFullYear();
-
-    // Garante que a competência vigente esteja sincronizada antes da avaliação
-    if (isCicloValidoCobranca(mesVigente, anoVigente)) {
-      this.sincronizarMensalidadesDoCiclo(mesVigente, anoVigente);
-    }
-
     const competenciaVigente = anoVigente * 100 + mesVigente;
-    const doAtleta = this.getMensalidades()
-      .filter((m) => m.atleta_id === atletaId)
+
+    const mensalidadesCanceladasSet = coletarMensalidadesCanceladasIds(this.getAtletasExcluidos());
+    const doAtleta = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES)
+      .filter(
+        (m) =>
+          m.atleta_id === atletaId &&
+          isCicloValidoCobranca(m.mes_referencia, m.ano_referencia) &&
+          !mensalidadesCanceladasSet.has(m.id)
+      )
       .sort((a, b) => {
         const compA = a.ano_referencia * 100 + a.mes_referencia;
         const compB = b.ano_referencia * 100 + b.mes_referencia;
@@ -1703,23 +1736,30 @@ export const DataService = {
       }
     });
 
-    // Atualiza status de vencimento (pendente -> atrasado) para cobranças mantidas de ex-atletas neste ciclo
-    const atletasAtivosIds = new Set(atletasAtivos.map((a) => a.id));
-    todasMensalidades.forEach((m, idx) => {
-      if (
-        m.mes_referencia === mes &&
-        m.ano_referencia === ano &&
-        !atletasAtivosIds.has(m.atleta_id) &&
-        m.status !== 'pago'
-      ) {
-        const statusCalculado = m.data_vencimento < hoje ? 'atrasado' : 'pendente';
-        if (m.status !== statusCalculado) {
-          todasMensalidades[idx] = { ...m, status: statusCalculado };
-          atualizadasPendentes.push(todasMensalidades[idx]);
-          alterado = true;
+    // Atualiza status de vencimento (pendente -> atrasado) EXCLUSIVAMENTE para ex-atletas
+    // registrados no tombstone com a opção explícita 'manter_cobranca' (nunca altera atletas inativos ou outros registros)
+    const exAtletasManterCobrancaIds = new Set(
+      excluidos.registros
+        .filter((r) => r.acao_mensalidades_abertas === 'manter_cobranca')
+        .map((r) => r.id)
+    );
+    if (exAtletasManterCobrancaIds.size > 0) {
+      todasMensalidades.forEach((m, idx) => {
+        if (
+          m.mes_referencia === mes &&
+          m.ano_referencia === ano &&
+          exAtletasManterCobrancaIds.has(m.atleta_id) &&
+          m.status !== 'pago'
+        ) {
+          const statusCalculado = m.data_vencimento < hoje ? 'atrasado' : 'pendente';
+          if (m.status !== statusCalculado) {
+            todasMensalidades[idx] = { ...m, status: statusCalculado };
+            atualizadasPendentes.push(todasMensalidades[idx]);
+            alterado = true;
+          }
         }
-      }
-    });
+      });
+    }
 
     // Sempre mantém e salva a base de mensalidades rigorosamente ordenada por nome
     todasMensalidades.sort((a, b) => compareNamesAlphabetically(a.atleta_nome, b.atleta_nome));
@@ -1826,6 +1866,7 @@ export const DataService = {
     if (index === -1) return null;
 
     const mensalidade = list[index];
+    mensalidadesBaixaCanceladaLocal.delete(mensalidade.id);
     mensalidade.status = 'pago';
     mensalidade.data_pagamento = params.dataPagamento || new Date().toISOString();
     if (params.formaPagamento) mensalidade.forma_pagamento = params.formaPagamento;
@@ -1875,6 +1916,7 @@ export const DataService = {
 
     const hoje = getHojeLocalISO();
     const dataVenc = list[index].data_vencimento;
+    mensalidadesBaixaCanceladaLocal.add(list[index].id);
 
     list[index].status = dataVenc < hoje ? 'atrasado' : 'pendente';
     list[index].data_pagamento = undefined;
