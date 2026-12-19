@@ -27,6 +27,7 @@ const STORAGE_KEYS = {
   MENSALIDADES_EXCLUIDAS: 'zeze_moreira_mensalidades_excluidas_v1',
   DESPESAS: 'zeze_moreira_despesas_v3',
   DESPESAS_EXCLUIDAS: 'zeze_moreira_despesas_excluidas_v1',
+  DESPESAS_DETALHES: 'zeze_moreira_despesas_detalhes_v1',
   DISPAROS: 'zeze_moreira_disparos_v3',
   WHATSAPP_STATUS: 'zeze_moreira_whatsapp_status_v3',
   MAX_MATRICULA: 'zeze_moreira_max_matricula_v3',
@@ -173,10 +174,13 @@ function sanitizarDespesasDuplicadas(despesas: Despesa[]): { lista: Despesa[]; a
     } else {
       alterou = true;
       const existente = mapa.get(chave)!;
-      // Preserva o comprovante se a duplicata o possuir
+      // Preserva o comprovante e a descrição detalhada se a duplicata possuir
       if (!existente.comprovante_url && d.comprovante_url) {
         existente.comprovante_url = d.comprovante_url;
         existente.comprovante_nome = d.comprovante_nome;
+      }
+      if (!existente.detalhes && d.detalhes) {
+        existente.detalhes = d.detalhes;
       }
       // Se a descrição do outro registro for a oficial limpa, adota
       if (d.descricao.includes('Crédito Google Antigravity') && !d.descricao.includes('|') && !d.descricao.toLowerCase().includes('app')) {
@@ -186,6 +190,16 @@ function sanitizarDespesasDuplicadas(despesas: Despesa[]): { lista: Despesa[]; a
   }
 
   return { lista: Array.from(mapa.values()), alterou };
+}
+
+function ordenarDespesasCronologicamente(despesas: Despesa[]): Despesa[] {
+  return [...despesas].sort((a, b) => {
+    const cmpData = (a.data_despesa || '').localeCompare(b.data_despesa || '');
+    if (cmpData !== 0) return cmpData;
+    const cmpCriado = (a.created_at || '').localeCompare(b.created_at || '');
+    if (cmpCriado !== 0) return cmpCriado;
+    return (a.id || '').localeCompare(b.id || '');
+  });
 }
 
 export interface PublicacaoNuvemResultado {
@@ -268,6 +282,7 @@ function serializarDespesaSupabase(d: Despesa) {
   return {
     id: d.id,
     descricao: d.descricao,
+    detalhes: d.detalhes?.trim() || null,
     categoria: d.categoria,
     valor: Number(d.valor ?? 0),
     data_despesa: d.data_despesa,
@@ -650,6 +665,33 @@ function limparDespesasProtegidasAntigas(agoraMs: number): void {
   });
 }
 
+async function persistirDetalheDespesaEmConfig(
+  sbClient: NonNullable<typeof supabase>,
+  despesaId: string,
+  detalhes?: string
+): Promise<void> {
+  try {
+    const mapa = { ...getStorageItem<Record<string, string>>(STORAGE_KEYS.DESPESAS_DETALHES, {}) };
+    const textoLimpo = detalhes?.trim() || '';
+    if (textoLimpo) {
+      mapa[despesaId] = textoLimpo;
+    } else {
+      delete mapa[despesaId];
+    }
+    setStorageItem(STORAGE_KEYS.DESPESAS_DETALHES, mapa);
+    await sbClient.from('configuracoes').upsert(
+      {
+        chave: 'despesas_detalhes_v1',
+        valor: { itens: mapa, updated_at: new Date().toISOString() },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'chave' }
+    );
+  } catch (err) {
+    console.warn('Falha ao sincronizar descrição auxiliar da despesa:', err);
+  }
+}
+
 async function persistirDespesaSupabase(
   updated: Despesa
 ): Promise<{ synced: boolean; erro?: string }> {
@@ -667,7 +709,15 @@ async function persistirDespesaSupabase(
     }
 
     console.warn('Tentando fallback no upsert de despesa no Supabase:', error.message);
-    const { comprovante_nome: _omitted, ...semNome } = payloadCompleto;
+    await persistirDetalheDespesaEmConfig(sbClient, updated.id, updated.detalhes);
+
+    const { detalhes: _omittedDetalhes, ...semDetalhes } = payloadCompleto;
+    const { error: err1b } = await sbClient.from('despesas').upsert(semDetalhes, { onConflict: 'id' });
+    if (!err1b) {
+      return { synced: true };
+    }
+
+    const { comprovante_nome: _omittedNome, ...semNome } = semDetalhes;
     const { error: err2 } = await sbClient.from('despesas').upsert(semNome, { onConflict: 'id' });
     if (!err2) {
       return { synced: true };
@@ -870,10 +920,20 @@ export const DataService = {
         }
       }
       if (!resDespesas.error && resDespesas.data) {
+        const rowDetalhesDespesas = configRows.find((c: any) => c.chave === 'despesas_detalhes_v1');
+        const detalhesRemotos: Record<string, string> =
+          (rowDetalhesDespesas?.valor?.itens as Record<string, string>) || {};
+        const detalhesLocais = getStorageItem<Record<string, string>>(STORAGE_KEYS.DESPESAS_DETALHES, {});
+        const mapaDetalhes = { ...detalhesLocais, ...detalhesRemotos };
+        writeStorageIfChanged(STORAGE_KEYS.DESPESAS_DETALHES, mapaDetalhes);
+
         const excluidas = new Set(getStorageItem<string[]>(STORAGE_KEYS.DESPESAS_EXCLUIDAS, []));
-        const despesasNuvem = resDespesas.data.filter(
-          (d: any) => !excluidas.has(d.id) && !despesasPendentesDelete.has(d.id)
-        ) as Despesa[];
+        const despesasNuvem = resDespesas.data
+          .filter((d: any) => !excluidas.has(d.id) && !despesasPendentesDelete.has(d.id))
+          .map((d: any) => ({
+            ...d,
+            detalhes: d.detalhes || mapaDetalhes[d.id] || undefined,
+          })) as Despesa[];
 
         const mapaDespesas = new Map<string, Despesa>();
         for (const d of despesasNuvem) {
@@ -900,7 +960,8 @@ export const DataService = {
         const { lista: despesasSanitizadas } = sanitizarDespesasDuplicadas(
           Array.from(mapaDespesas.values())
         );
-        if (writeStorageIfChanged(STORAGE_KEYS.DESPESAS, despesasSanitizadas)) {
+        const despesasOrdenadas = ordenarDespesasCronologicamente(despesasSanitizadas);
+        if (writeStorageIfChanged(STORAGE_KEYS.DESPESAS, despesasOrdenadas)) {
           alterou = true;
         }
       }
@@ -1072,8 +1133,19 @@ export const DataService = {
         const { error } = await supabase
           .from('despesas')
           .upsert(despesas.map(serializarDespesaSupabase), { onConflict: 'id' });
-        if (error) erros.push(`Despesas: ${error.message}`);
-        else detalhes.despesas = despesas.length;
+        if (error) {
+          const semDetalhes = despesas.map((d) => {
+            const { detalhes: _omitted, ...rest } = serializarDespesaSupabase(d);
+            return rest;
+          });
+          const { error: errFallback } = await supabase
+            .from('despesas')
+            .upsert(semDetalhes, { onConflict: 'id' });
+          if (errFallback) erros.push(`Despesas: ${errFallback.message}`);
+          else detalhes.despesas = despesas.length;
+        } else {
+          detalhes.despesas = despesas.length;
+        }
       }
 
       if (usuarios.length > 0) {
@@ -1106,11 +1178,13 @@ export const DataService = {
       }
 
       const estadoCaixa = this.getEstadoCaixaReserva();
+      const mapaDetalhesDesp = getStorageItem<Record<string, string>>(STORAGE_KEYS.DESPESAS_DETALHES, {});
       const agora = new Date().toISOString();
       const { error: pixError } = await supabase.from('configuracoes').upsert(
         [
           { chave: 'pix_config', valor: pixConfig, updated_at: agora },
           { chave: 'fechamento_caixinha_v1', valor: estadoCaixa, updated_at: estadoCaixa.updated_at || agora },
+          { chave: 'despesas_detalhes_v1', valor: { itens: mapaDetalhesDesp, updated_at: agora }, updated_at: agora },
           {
             chave: 'atletas_excluidos_v1',
             valor: estadoAtletasExcluidos,
@@ -1990,20 +2064,22 @@ export const DataService = {
   getDespesas(mes?: number, ano?: number): Despesa[] {
     const rawList = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
     const { lista, alterou } = sanitizarDespesasDuplicadas(rawList);
+    const ordenadas = ordenarDespesasCronologicamente(lista);
     if (alterou) {
-      setStorageItem(STORAGE_KEYS.DESPESAS, lista);
+      setStorageItem(STORAGE_KEYS.DESPESAS, ordenadas);
     }
     if (mes !== undefined && ano !== undefined) {
       const mesStr = String(mes).padStart(2, '0');
       const prefix = `${ano}-${mesStr}`;
-      return lista.filter(d => d.data_despesa && d.data_despesa.startsWith(prefix));
+      return ordenadas.filter(d => d.data_despesa && d.data_despesa.startsWith(prefix));
     }
-    return lista;
+    return ordenadas;
   },
 
   _gravarDespesaLocal(despesa: Omit<Despesa, 'id'> & { id?: string }): Despesa {
     const rawList = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
     const { lista: despesas } = sanitizarDespesasDuplicadas(rawList);
+    const detalhesLimpos = despesa.detalhes?.trim() || undefined;
     let updated: Despesa;
 
     if (despesa.id) {
@@ -2011,6 +2087,7 @@ export const DataService = {
       const existente = index >= 0 ? despesas[index] : undefined;
       updated = {
         ...despesa,
+        detalhes: detalhesLimpos,
         created_at: despesa.created_at || existente?.created_at || new Date().toISOString(),
       } as Despesa;
       if (index >= 0) despesas[index] = updated;
@@ -2049,6 +2126,7 @@ export const DataService = {
           ...despesas[indexExistente],
           ...despesa,
           id: despesas[indexExistente].id, // preserva o id existente
+          detalhes: detalhesLimpos || despesas[indexExistente].detalhes,
           comprovante_url: despesa.comprovante_url || despesas[indexExistente].comprovante_url,
           comprovante_nome: despesa.comprovante_nome || despesas[indexExistente].comprovante_nome,
         };
@@ -2057,6 +2135,7 @@ export const DataService = {
         // Novo gasto único
         updated = {
           ...despesa,
+          detalhes: detalhesLimpos,
           id: `desp-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
           created_at: new Date().toISOString(),
         };
@@ -2064,18 +2143,29 @@ export const DataService = {
       }
     }
 
+    const despesasOrdenadas = ordenarDespesasCronologicamente(despesas);
+
     // Registra pendência antes mesmo de liberar o event loop para proteger contra sync concorrente
     despesasPendentesDelete.delete(updated.id);
     despesasPendentesUpsert.set(updated.id, updated);
 
-    const salvouLocal = setStorageItem(STORAGE_KEYS.DESPESAS, despesas);
+    const salvouLocal = setStorageItem(STORAGE_KEYS.DESPESAS, despesasOrdenadas);
     if (!salvouLocal && updated.comprovante_url) {
       // Fallback caso o arquivo base64 exceda a quota do navegador: tenta salvar os metadados essenciais
-      const semAnexoPesado = despesas.map(d =>
+      const semAnexoPesado = despesasOrdenadas.map(d =>
         d.id === updated.id ? { ...d, comprovante_url: undefined } : d
       );
       setStorageItem(STORAGE_KEYS.DESPESAS, semAnexoPesado);
     }
+
+    // Mantém mapa local de detalhamento sincronizado
+    const mapaDetalhes = { ...getStorageItem<Record<string, string>>(STORAGE_KEYS.DESPESAS_DETALHES, {}) };
+    if (updated.detalhes) {
+      mapaDetalhes[updated.id] = updated.detalhes;
+    } else {
+      delete mapaDetalhes[updated.id];
+    }
+    setStorageItem(STORAGE_KEYS.DESPESAS_DETALHES, mapaDetalhes);
 
     // Garante que o id salvo não conste na lista de exclusões
     const excluidas = getStorageItem<string[]>(STORAGE_KEYS.DESPESAS_EXCLUIDAS, []);
@@ -2124,9 +2214,21 @@ export const DataService = {
       setStorageItem(STORAGE_KEYS.DESPESAS_EXCLUIDAS, excluidas);
     }
 
+    // Remove eventual descrição auxiliar ao excluir despesa
+    const mapaDetalhes = { ...getStorageItem<Record<string, string>>(STORAGE_KEYS.DESPESAS_DETALHES, {}) };
+    const tinhaDetalhe = Boolean(mapaDetalhes[id]);
+    if (tinhaDetalhe) {
+      delete mapaDetalhes[id];
+      setStorageItem(STORAGE_KEYS.DESPESAS_DETALHES, mapaDetalhes);
+    }
+
     // Persistência em Nuvem (Supabase)
     if (isSupabaseConfigured && supabase) {
-      supabase
+      const sbClient = supabase;
+      if (tinhaDetalhe) {
+        void persistirDetalheDespesaEmConfig(sbClient, id, undefined);
+      }
+      sbClient
         .from('despesas')
         .delete()
         .eq('id', id)

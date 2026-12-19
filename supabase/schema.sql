@@ -92,6 +92,7 @@ ALTER TABLE public.mensalidades ADD COLUMN IF NOT EXISTS comprovante_enviado_em 
 CREATE TABLE IF NOT EXISTS public.despesas (
     id TEXT PRIMARY KEY,
     descricao TEXT NOT NULL,
+    detalhes TEXT,
     categoria VARCHAR(50) NOT NULL,
     valor DECIMAL(10,2) NOT NULL,
     data_despesa DATE NOT NULL DEFAULT CURRENT_DATE,
@@ -101,6 +102,7 @@ CREATE TABLE IF NOT EXISTS public.despesas (
 );
 
 ALTER TABLE public.despesas ADD COLUMN IF NOT EXISTS comprovante_nome TEXT;
+ALTER TABLE public.despesas ADD COLUMN IF NOT EXISTS detalhes TEXT;
 
 -- 5. TABELA DE DISPAROS DE WHATSAPP (LOG DE AUDITORIA)
 CREATE TABLE IF NOT EXISTS public.disparos_whatsapp (

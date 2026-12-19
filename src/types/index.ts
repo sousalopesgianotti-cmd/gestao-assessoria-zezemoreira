@@ -70,6 +70,7 @@ export interface Mensalidade {
 export interface Despesa {
   id: string;
   descricao: string;
+  detalhes?: string;
   categoria: CategoriaDespesa;
   valor: number;
   data_despesa: string; // YYYY-MM-DD

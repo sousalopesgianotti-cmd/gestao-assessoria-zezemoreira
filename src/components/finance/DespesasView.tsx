@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
-import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2 } from 'lucide-react';
+import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2, AlignLeft } from 'lucide-react';
 import { compactarComprovanteMobile, formatDate } from '@/lib/utils';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
@@ -58,6 +58,7 @@ export function DespesasView({
     valorAnterior: number;
   } | null>(null);
   const [descricao, setDescricao] = useState('');
+  const [detalhes, setDetalhes] = useState('');
   const [categoria, setCategoria] = useState<CategoriaDespesa>('Operacional');
   const [valor, setValor] = useState<number>(0);
   const [dataDespesa, setDataDespesa] = useState(() => getDefaultDateForMonth(mesSelecionado, anoSelecionado));
@@ -65,6 +66,7 @@ export function DespesasView({
   const [comprovanteUrl, setComprovanteUrl] = useState('');
   const [isReadingFile, setIsReadingFile] = useState(false);
   const [despesaParaComprovante, setDespesaParaComprovante] = useState<Despesa | null>(null);
+  const [despesaParaDetalhes, setDespesaParaDetalhes] = useState<Despesa | null>(null);
   const [despesaParaExcluir, setDespesaParaExcluir] = useState<Despesa | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -98,6 +100,7 @@ export function DespesasView({
     setDespesaEmEdicao(null);
     setEdicaoPendenteConfirmacao(null);
     setDescricao('');
+    setDetalhes('');
     setValor(0);
     setCategoria('Operacional');
     setDataDespesa(getDefaultDateForMonth(mesSelecionado, anoSelecionado));
@@ -114,6 +117,7 @@ export function DespesasView({
     setDespesaEmEdicao(d);
     setEdicaoPendenteConfirmacao(null);
     setDescricao(d.descricao);
+    setDetalhes(d.detalhes || '');
     setCategoria(d.categoria);
     setValor(d.valor);
     setDataDespesa(d.data_despesa);
@@ -160,6 +164,7 @@ export function DespesasView({
     setDespesaEmEdicao(null);
     setEdicaoPendenteConfirmacao(null);
     setDescricao('');
+    setDetalhes('');
     setValor(0);
     setCategoria('Operacional');
     setDataDespesa(getDefaultDateForMonth(mesSelecionado, anoSelecionado));
@@ -217,6 +222,7 @@ export function DespesasView({
     const payload: Omit<Despesa, 'id'> & { id?: string } = {
       ...(despesaEmEdicao ? { id: despesaEmEdicao.id, created_at: despesaEmEdicao.created_at } : {}),
       descricao: descLimpa,
+      detalhes: detalhes.trim() || undefined,
       categoria,
       valor: valorNovo,
       data_despesa: dataFinal,
@@ -319,7 +325,7 @@ export function DespesasView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                <th className="py-3 px-4">Descrição do Gasto</th>
+                <th className="py-3 px-4">Gasto / Descrição</th>
                 <th className="py-3 px-4">Categoria</th>
                 <th className="py-3 px-4">Data</th>
                 <th className="py-3 px-4">Valor</th>
@@ -337,7 +343,29 @@ export function DespesasView({
               ) : (
                 despesas.map((d) => (
                   <tr key={d.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3.5 px-4 font-semibold text-slate-900">{d.descricao}</td>
+                    <td className="py-3.5 px-4">
+                      <button
+                        type="button"
+                        onClick={() => setDespesaParaDetalhes(d)}
+                        title="Clique para visualizar a descrição do lançamento"
+                        className="text-left group flex items-center gap-2 flex-wrap cursor-pointer"
+                      >
+                        <span className="font-semibold text-slate-900 group-hover:text-emerald-700 group-hover:underline transition-colors">
+                          {d.descricao}
+                        </span>
+                        {d.detalhes ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200/80 group-hover:bg-sky-100 transition-colors">
+                            <AlignLeft className="w-3 h-3" />
+                            Ver Descrição
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <AlignLeft className="w-3 h-3" />
+                            Detalhes
+                          </span>
+                        )}
+                      </button>
+                    </td>
                     <td className="py-3.5 px-4">
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700">
                         <Tag className="w-3 h-3 text-slate-400" />
@@ -404,14 +432,14 @@ export function DespesasView({
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Descrição do Gasto *
+                  Título / Nome do Gasto *
                 </label>
                 <input
                   type="text"
                   required
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
-                  placeholder="Ex: Aquisição de cones e boias de treino"
+                  placeholder="Ex: Gasolina Zezé / Aquisição de boias"
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
@@ -457,6 +485,19 @@ export function DespesasView({
                   value={dataDespesa}
                   onChange={(e) => setDataDespesa(e.target.value)}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Descrição / Detalhes do Lançamento (Opcional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={detalhes}
+                  onChange={(e) => setDetalhes(e.target.value)}
+                  placeholder="Descreva informações adicionais deste gasto (trajeto, motivo, nota fiscal, referência...)"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-emerald-500 resize-y"
                 />
               </div>
 
@@ -553,6 +594,108 @@ export function DespesasView({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Visualização da Descrição / Detalhes do Lançamento */}
+      {despesaParaDetalhes && (
+        <div
+          onClick={() => setDespesaParaDetalhes(null)}
+          className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-2xl max-w-lg w-full border border-slate-100 overflow-hidden"
+          >
+            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlignLeft className="w-5 h-5 text-sky-400 shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="font-bold text-sm truncate">Descrição do Lançamento</h2>
+                  <p className="text-xs text-slate-300 truncate">{despesaParaDetalhes.descricao}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDespesaParaDetalhes(null)}
+                aria-label="Fechar visualização da descrição"
+                className="p-1 rounded-lg text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              <div className="grid grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Data</span>
+                  <strong className="text-slate-800">{formatDate(despesaParaDetalhes.data_despesa)}</strong>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Categoria</span>
+                  <strong className="text-slate-800">{despesaParaDetalhes.categoria}</strong>
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Valor</span>
+                  <strong className="text-rose-700 text-sm">{displayCurrency(despesaParaDetalhes.valor)}</strong>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  Descrição / Detalhamento
+                </span>
+                {despesaParaDetalhes.detalhes?.trim() ? (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 leading-relaxed whitespace-pre-line max-h-60 overflow-y-auto">
+                    {despesaParaDetalhes.detalhes}
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-slate-400 text-center">
+                    Nenhuma descrição detalhada cadastrada neste lançamento.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                {despesaParaDetalhes.comprovante_url && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const alvo = despesaParaDetalhes;
+                      setDespesaParaDetalhes(null);
+                      setDespesaParaComprovante(alvo);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg cursor-pointer"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    Ver Anexo
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const alvo = despesaParaDetalhes;
+                    setDespesaParaDetalhes(null);
+                    openEditModal(alvo);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  {despesaParaDetalhes.detalhes?.trim() ? 'Editar Lançamento' : 'Adicionar Descrição'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setDespesaParaDetalhes(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-lg shadow-xs cursor-pointer"
+              >
+                Fechar
+              </button>
+            </div>
           </div>
         </div>
       )}
