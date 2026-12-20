@@ -26,7 +26,9 @@ import {
   formatCPF, 
   formatPhone, 
   formatDataExtensoPadrao,
-  formatDateTime 
+  formatDateTime,
+  calcularFaixaEtaria,
+  formatarSexoAtleta
 } from '@/lib/utils';
 
 interface AthleteFichaModalProps {
@@ -408,8 +410,10 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
                 </div>
 
                 <div className="col-span-6 sm:col-span-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                  <span className="text-[10px] uppercase font-bold text-slate-500 block">RG / Documento</span>
-                  <span className="font-mono text-slate-900 block mt-0.5">{atleta.rg || '— — — — — —'}</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Sexo</span>
+                  <span className="font-semibold text-slate-900 block mt-0.5">
+                    {formatarSexoAtleta(atleta.sexo)}
+                  </span>
                 </div>
 
                 <div className="col-span-6 sm:col-span-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
@@ -420,8 +424,13 @@ _Assessoria Esportiva Zezé Moreira • Desde 1990_`;
                 </div>
 
                 <div className="col-span-6 sm:col-span-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Idade Calculada</span>
-                  <span className="font-semibold text-slate-900 block mt-0.5">{calcularIdade(atleta.data_nascimento)}</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-500 block">Idade / Faixa Etária</span>
+                  <span className="font-semibold text-slate-900 block mt-0.5">
+                    {calcularIdade(atleta.data_nascimento)}
+                  </span>
+                  <span className="text-[10px] font-bold text-emerald-800 block mt-0.5">
+                    {calcularFaixaEtaria(atleta.data_nascimento).textoCompleto}
+                  </span>
                 </div>
 
                 <div className="col-span-6 sm:col-span-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">

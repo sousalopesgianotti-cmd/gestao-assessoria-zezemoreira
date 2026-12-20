@@ -1,7 +1,7 @@
-import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento, FechamentoMesRegistro, MovimentoCaixinha, EstadoCaixaReserva, TipoMovimentoCaixinha, PastaFechamentoMes, AcaoMensalidadesExclusao, AtletaExcluidoRegistro, EstadoAtletasExcluidos, ResumoExclusaoAtleta } from '@/types';
+import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento, FechamentoMesRegistro, MovimentoCaixinha, EstadoCaixaReserva, TipoMovimentoCaixinha, PastaFechamentoMes, AcaoMensalidadesExclusao, AtletaExcluidoRegistro, EstadoAtletasExcluidos, ResumoExclusaoAtleta, SexoAtleta } from '@/types';
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS, INITIAL_TREINOS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
-import { compareNamesAlphabetically } from './utils';
+import { compareNamesAlphabetically, inferirSexoPorNome } from './utils';
 
 export const DEFAULT_PIX_CONFIG: PixConfig = {
   tipo: 'Celular',
@@ -23,6 +23,7 @@ const STORAGE_KEYS = {
   PLANOS: 'zeze_moreira_planos_v3',
   ATLETAS: 'zeze_moreira_atletas_v3',
   ATLETAS_EXCLUIDOS: 'zeze_moreira_atletas_excluidos_v1',
+  ATLETAS_SEXO: 'zeze_moreira_atletas_sexo_v1',
   MENSALIDADES: 'zeze_moreira_mensalidades_v3',
   MENSALIDADES_EXCLUIDAS: 'zeze_moreira_mensalidades_excluidas_v1',
   DESPESAS: 'zeze_moreira_despesas_v3',
@@ -247,7 +248,7 @@ function serializarAtletaSupabase(a: Atleta, fallbackMatricula: number) {
     forma_pagamento_preferencial: a.forma_pagamento_preferencial || 'Pix',
     status: a.status || 'ativo',
     observacoes: a.observacoes ?? null,
-    rg: a.rg ?? null,
+    sexo: a.sexo || inferirSexoPorNome(a.nome),
     data_nascimento: a.data_nascimento ?? null,
     cidade: a.cidade ?? null,
     endereco: a.endereco ?? null,
@@ -258,6 +259,68 @@ function serializarAtletaSupabase(a: Atleta, fallbackMatricula: number) {
     ficha_gerada_em: a.ficha_gerada_em ?? null,
     created_at: a.created_at ?? new Date().toISOString(),
   };
+}
+
+function normalizarSexoValor(valor: unknown): SexoAtleta | undefined {
+  if (valor === 'masculino' || valor === 'feminino' || valor === 'a_confirmar') {
+    return valor;
+  }
+  return undefined;
+}
+
+const atletasPendentesSexo = new Map<string, { sexo: SexoAtleta; salvoEm: number }>();
+
+async function persistirAtletaSexoEmConfig(
+  sbClient: NonNullable<typeof supabase>,
+  atletaId: string,
+  sexo: SexoAtleta
+): Promise<void> {
+  try {
+    const mapa = { ...getStorageItem<Record<string, SexoAtleta>>(STORAGE_KEYS.ATLETAS_SEXO, {}) };
+    mapa[atletaId] = sexo;
+    setStorageItem(STORAGE_KEYS.ATLETAS_SEXO, mapa);
+    await sbClient.from('configuracoes').upsert(
+      {
+        chave: 'atletas_sexo_v1',
+        valor: { itens: mapa, updated_at: new Date().toISOString() },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'chave' }
+    );
+  } catch (err) {
+    console.warn('Falha ao sincronizar sexo auxiliar do atleta:', err);
+  }
+}
+
+async function persistirAtletaSupabase(updated: Atleta, fallbackMatricula: number): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) {
+    atletasPendentesSexo.delete(updated.id);
+    return;
+  }
+  const sbClient = supabase;
+  const payload = serializarAtletaSupabase(updated, fallbackMatricula);
+  try {
+    const { error } = await sbClient.from('atletas').upsert(payload, { onConflict: 'id' });
+    if (!error) {
+      return;
+    }
+    console.warn('Fallback no upsert de atleta no Supabase:', error.message);
+    if (updated.sexo) {
+      await persistirAtletaSexoEmConfig(sbClient, updated.id, updated.sexo);
+    }
+    const { sexo: _omittedSexo, ...semSexo } = payload;
+    const { error: err2 } = await sbClient.from('atletas').upsert(semSexo, { onConflict: 'id' });
+    if (err2) {
+      console.error('Erro ao sincronizar atleta no Supabase:', err2);
+    }
+  } catch (err) {
+    console.error('Erro inesperado ao sincronizar atleta no Supabase:', err);
+  } finally {
+    const entry = atletasPendentesSexo.get(updated.id);
+    if (entry && Date.now() - entry.salvoEm > 15000) {
+      atletasPendentesSexo.delete(updated.id);
+    }
+  }
 }
 
 function serializarMensalidadeSupabase(m: Mensalidade) {
@@ -859,11 +922,43 @@ export const DataService = {
       }
 
       if (!resAtletas.error && resAtletas.data && resAtletas.data.length > 0) {
-        const atletasAtivosNuvem = resAtletas.data.filter(
-          (a: any) =>
-            !atletasPendentesDelete.has(a.id) &&
-            !isAtletaNoTombstone(a, excluidosMesclados.registros)
-        );
+        const rowSexoAtletas = configRows.find((c: any) => c.chave === 'atletas_sexo_v1');
+        const sexoRemoto: Record<string, SexoAtleta> =
+          (rowSexoAtletas?.valor?.itens as Record<string, SexoAtleta>) || {};
+        const sexoLocalMapa = getStorageItem<Record<string, SexoAtleta>>(STORAGE_KEYS.ATLETAS_SEXO, {});
+        const agoraMs = Date.now();
+        atletasPendentesSexo.forEach((v, k) => {
+          if (agoraMs - v.salvoEm > 20000) atletasPendentesSexo.delete(k);
+        });
+
+        const mapaLocaisAtletas = new Map<string, Atleta>();
+        getStorageItem<Atleta[]>(STORAGE_KEYS.ATLETAS, []).forEach((la) => mapaLocaisAtletas.set(la.id, la));
+
+        const mapaSexoMesclado: Record<string, SexoAtleta> = { ...sexoLocalMapa, ...sexoRemoto };
+
+        const atletasAtivosNuvem = resAtletas.data
+          .filter(
+            (a: any) =>
+              !atletasPendentesDelete.has(a.id) &&
+              !isAtletaNoTombstone(a, excluidosMesclados.registros)
+          )
+          .map((a: any) => {
+            const pending = atletasPendentesSexo.get(a.id);
+            const sexoResolvido =
+              (pending && pending.salvoEm >= inicioSyncMs - 2000 ? pending.sexo : undefined) ||
+              normalizarSexoValor(a.sexo) ||
+              normalizarSexoValor(sexoRemoto[a.id]) ||
+              normalizarSexoValor(mapaLocaisAtletas.get(a.id)?.sexo) ||
+              inferirSexoPorNome(a.nome);
+            mapaSexoMesclado[a.id] = sexoResolvido;
+            const { rg: _omittedRg, ...semRg } = a;
+            return {
+              ...semRg,
+              sexo: sexoResolvido,
+            };
+          });
+
+        writeStorageIfChanged(STORAGE_KEYS.ATLETAS_SEXO, mapaSexoMesclado);
         const sortedAtletas = [...atletasAtivosNuvem].sort((a: any, b: any) => 
           compareNamesAlphabetically(a.nome, b.nome)
         );
@@ -1111,8 +1206,19 @@ export const DataService = {
             atletasParaUpsert.map((a, idx) => serializarAtletaSupabase(a, idx + 1)),
             { onConflict: 'id' }
           );
-        if (error) erros.push(`Atletas: ${error.message}`);
-        else detalhes.atletas = atletas.length;
+        if (error) {
+          const semSexo = atletasParaUpsert.map((a, idx) => {
+            const { sexo: _omittedSexo, ...rest } = serializarAtletaSupabase(a, idx + 1);
+            return rest;
+          });
+          const { error: errFallback } = await supabase
+            .from('atletas')
+            .upsert(semSexo, { onConflict: 'id' });
+          if (errFallback) erros.push(`Atletas: ${errFallback.message}`);
+          else detalhes.atletas = atletas.length;
+        } else {
+          detalhes.atletas = atletas.length;
+        }
       }
 
       if (mensalidadesCanceladasSet.size > 0) {
@@ -1183,12 +1289,14 @@ export const DataService = {
 
       const estadoCaixa = this.getEstadoCaixaReserva();
       const mapaDetalhesDesp = getStorageItem<Record<string, string>>(STORAGE_KEYS.DESPESAS_DETALHES, {});
+      const mapaSexoAtletas = getStorageItem<Record<string, SexoAtleta>>(STORAGE_KEYS.ATLETAS_SEXO, {});
       const agora = new Date().toISOString();
       const { error: pixError } = await supabase.from('configuracoes').upsert(
         [
           { chave: 'pix_config', valor: pixConfig, updated_at: agora },
           { chave: 'fechamento_caixinha_v1', valor: estadoCaixa, updated_at: estadoCaixa.updated_at || agora },
           { chave: 'despesas_detalhes_v1', valor: { itens: mapaDetalhesDesp, updated_at: agora }, updated_at: agora },
+          { chave: 'atletas_sexo_v1', valor: { itens: mapaSexoAtletas, updated_at: agora }, updated_at: agora },
           {
             chave: 'atletas_excluidos_v1',
             valor: estadoAtletasExcluidos,
@@ -1283,7 +1391,10 @@ export const DataService = {
       'Atleta de alto rendimento'
     ];
 
-    list.forEach(a => {
+    const mapaSexo = { ...getStorageItem<Record<string, SexoAtleta>>(STORAGE_KEYS.ATLETAS_SEXO, {}) };
+    let alterouMapaSexo = false;
+
+    list.forEach((a: any) => {
       const isFictitiousRg = Boolean(a.rg && FICTITIOUS_RGS.includes(a.rg));
       const isFictitiousAlice = Boolean(a.matricula === 1 && (a.rg === '38.912.445-8' || a.cidade === 'Santos - SP' || a.endereco?.includes('Bartolomeu')));
       const isFictitiousBatch = Boolean(a.matricula && a.matricula <= 5 && (isFictitiousRg || a.endereco?.includes('Bartolomeu') || a.endereco?.includes('Domingos de Morais') || a.endereco?.includes('Bela Cintra') || a.endereco?.includes('Paulista') || a.endereco?.includes('Washington')));
@@ -1302,7 +1413,28 @@ export const DataService = {
         }
         alterado = true;
       }
+
+      if (a.rg !== undefined) {
+        delete a.rg;
+        alterado = true;
+      }
+
+      const sexoAtual = normalizarSexoValor(a.sexo);
+      if (!sexoAtual) {
+        const inferido = normalizarSexoValor(mapaSexo[a.id]) || inferirSexoPorNome(a.nome);
+        a.sexo = inferido;
+        mapaSexo[a.id] = inferido;
+        alterado = true;
+        alterouMapaSexo = true;
+      } else if (mapaSexo[a.id] !== sexoAtual) {
+        mapaSexo[a.id] = sexoAtual;
+        alterouMapaSexo = true;
+      }
     });
+
+    if (alterouMapaSexo) {
+      setStorageItem(STORAGE_KEYS.ATLETAS_SEXO, mapaSexo);
+    }
 
     if (alterado) {
       list.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
@@ -1329,13 +1461,21 @@ export const DataService = {
       const index = atletas.findIndex(a => a.id === atleta.id);
       if (index >= 0) {
         const matriculaOriginal = atletas[index].matricula;
+        const sexoResolvido =
+          normalizarSexoValor(atleta.sexo) ||
+          normalizarSexoValor(atletas[index].sexo) ||
+          inferirSexoPorNome(atleta.nome);
         updated = {
           ...atleta,
           matricula: atleta.matricula || matriculaOriginal,
+          sexo: sexoResolvido,
         } as Atleta;
         atletas[index] = updated;
       } else {
-        updated = atleta as Atleta;
+        updated = {
+          ...atleta,
+          sexo: normalizarSexoValor(atleta.sexo) || inferirSexoPorNome(atleta.nome),
+        } as Atleta;
         atletas.push(updated);
       }
     } else {
@@ -1352,6 +1492,7 @@ export const DataService = {
 
       updated = {
         ...atleta,
+        sexo: normalizarSexoValor(atleta.sexo) || 'a_confirmar',
         id: `atl-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
         matricula: nextMatricula,
         created_at: new Date().toISOString(),
@@ -1359,19 +1500,17 @@ export const DataService = {
       atletas.push(updated);
     }
 
+    const sexoPersistido = updated.sexo || 'a_confirmar';
+    atletasPendentesSexo.set(updated.id, { sexo: sexoPersistido, salvoEm: Date.now() });
+    const mapaSexoLocal = { ...getStorageItem<Record<string, SexoAtleta>>(STORAGE_KEYS.ATLETAS_SEXO, {}) };
+    mapaSexoLocal[updated.id] = sexoPersistido;
+    setStorageItem(STORAGE_KEYS.ATLETAS_SEXO, mapaSexoLocal);
+
     atletas.sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
     setStorageItem(STORAGE_KEYS.ATLETAS, atletas);
 
-    // Persistência em Nuvem (Supabase) com todos os campos cadastrais
-    if (isSupabaseConfigured && supabase) {
-      Promise.resolve(
-        supabase
-          .from('atletas')
-          .upsert(serializarAtletaSupabase(updated, updated.matricula || 1), { onConflict: 'id' })
-      ).catch((error: any) => {
-        console.error('Erro ao sincronizar atleta no Supabase:', error);
-      });
-    }
+    // Persistência em Nuvem (Supabase) com fallback automático para sexo
+    void persistirAtletaSupabase(updated, updated.matricula || 1);
 
     // Sincroniza imediatamente o ciclo oficial aberto (Dezembro/2026) e quaisquer outros ciclos abertos
     this.sincronizarMensalidadesDoCiclo(12, 2026);

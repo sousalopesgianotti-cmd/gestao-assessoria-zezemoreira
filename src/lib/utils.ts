@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { PixConfig, Mensalidade, ItemVarredura, TreinoEvento } from "@/types";
+import { PixConfig, Mensalidade, ItemVarredura, TreinoEvento, FaixaEtariaInfo, SexoAtleta } from "@/types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -417,3 +417,157 @@ export async function compactarComprovanteMobile(
   });
 }
 
+/**
+ * 13 Faixas Etárias oficiais (01 - 15 a 19 anos até 13 - 75 anos acima).
+ */
+export const FAIXAS_ETARIAS_OFICIAIS: FaixaEtariaInfo[] = [
+  { codigo: '01', label: '15 a 19 anos', minIdade: 15, maxIdade: 19 },
+  { codigo: '02', label: '20 a 24 anos', minIdade: 20, maxIdade: 24 },
+  { codigo: '03', label: '25 a 29 anos', minIdade: 25, maxIdade: 29 },
+  { codigo: '04', label: '30 a 34 anos', minIdade: 30, maxIdade: 34 },
+  { codigo: '05', label: '35 a 39 anos', minIdade: 35, maxIdade: 39 },
+  { codigo: '06', label: '40 a 44 anos', minIdade: 40, maxIdade: 44 },
+  { codigo: '07', label: '45 a 49 anos', minIdade: 45, maxIdade: 49 },
+  { codigo: '08', label: '50 a 54 anos', minIdade: 50, maxIdade: 54 },
+  { codigo: '09', label: '55 a 59 anos', minIdade: 55, maxIdade: 59 },
+  { codigo: '10', label: '60 a 64 anos', minIdade: 60, maxIdade: 64 },
+  { codigo: '11', label: '65 a 69 anos', minIdade: 65, maxIdade: 69 },
+  { codigo: '12', label: '70 a 74 anos', minIdade: 70, maxIdade: 74 },
+  { codigo: '13', label: '75 anos acima', minIdade: 75, maxIdade: null },
+];
+
+export function extrairAnoNascimento(dataNascimento?: string): number | null {
+  if (!dataNascimento) return null;
+  const anoStr = dataNascimento.split('T')[0].split('-')[0];
+  const ano = Number(anoStr);
+  if (!ano || isNaN(ano) || ano < 1900 || ano > 2100) return null;
+  return ano;
+}
+
+/**
+ * Calcula a idade de referência pelo ano do aniversário (anoReferencia - anoNascimento),
+ * garantindo transição automática de faixa etária desde janeiro do novo ano.
+ */
+export function calcularIdadeNoAno(
+  dataNascimento?: string,
+  anoReferencia: number = new Date().getFullYear()
+): number | null {
+  const anoNasc = extrairAnoNascimento(dataNascimento);
+  if (anoNasc === null) return null;
+  const idade = anoReferencia - anoNasc;
+  return idade >= 0 ? idade : null;
+}
+
+export interface ResultadoFaixaEtaria {
+  categoriaId: string; // '01'..'13' | 'abaixo_15' | 'sem_data'
+  codigo: string;
+  label: string;
+  textoCompleto: string;
+  idadeNoAno: number | null;
+}
+
+/**
+ * Determina a Faixa Etária oficial pelo ano de aniversário (anoReferencia - anoNascimento).
+ */
+export function calcularFaixaEtaria(
+  dataNascimento?: string,
+  anoReferencia: number = new Date().getFullYear()
+): ResultadoFaixaEtaria {
+  const idadeNoAno = calcularIdadeNoAno(dataNascimento, anoReferencia);
+  if (idadeNoAno === null) {
+    return {
+      categoriaId: 'sem_data',
+      codigo: '',
+      label: 'Aguardando data de nascimento',
+      textoCompleto: 'Aguardando data de nascimento',
+      idadeNoAno: null,
+    };
+  }
+
+  if (idadeNoAno < 15) {
+    return {
+      categoriaId: 'abaixo_15',
+      codigo: '00',
+      label: 'Abaixo de 15 anos',
+      textoCompleto: 'Abaixo de 15 anos',
+      idadeNoAno,
+    };
+  }
+
+  const faixa =
+    FAIXAS_ETARIAS_OFICIAIS.find(
+      (f) => idadeNoAno >= f.minIdade && (f.maxIdade === null || idadeNoAno <= f.maxIdade)
+    ) || FAIXAS_ETARIAS_OFICIAIS[FAIXAS_ETARIAS_OFICIAIS.length - 1];
+
+  return {
+    categoriaId: faixa.codigo,
+    codigo: faixa.codigo,
+    label: faixa.label,
+    textoCompleto: `${faixa.codigo} - ${faixa.label}`,
+    idadeNoAno,
+  };
+}
+
+export function formatarSexoAtleta(sexo?: SexoAtleta): string {
+  if (sexo === 'masculino') return 'Masculino';
+  if (sexo === 'feminino') return 'Feminino';
+  return 'A confirmar';
+}
+
+const NOMES_MASCULINOS_SEGUROS = new Set([
+  'adriano', 'alan', 'alberto', 'alessandro', 'alex', 'alexandre', 'anderson', 'andre', 'antonio',
+  'arthur', 'artur', 'augusto', 'bernardo', 'bruno', 'caio', 'carlos', 'celso', 'cesar', 'claudio',
+  'cristiano', 'daniel', 'danilo', 'davi', 'david', 'diego', 'diogo', 'dorivaldo', 'douglas',
+  'edison', 'edson', 'eduardo', 'elias', 'emerson', 'enzo', 'eric', 'erico', 'evandro', 'everton',
+  'fabiano', 'fabio', 'fabricio', 'felipe', 'fernando', 'filipe', 'flavio', 'francisco', 'gabriel',
+  'gilberto', 'gilmar', 'giovani', 'guilherme', 'gustavo', 'heitor', 'henrique', 'hugo', 'igor',
+  'isaac', 'ivan', 'jair', 'jefferson', 'joao', 'joaquim', 'jonatas', 'jonathan', 'jorge', 'jose',
+  'juliano', 'julio', 'kleber', 'leandro', 'leonardo', 'lucas', 'lucca', 'luciano', 'luis', 'luiz',
+  'marcelo', 'marcio', 'marco', 'marcos', 'mario', 'mateus', 'matheus', 'mauricio', 'mauro',
+  'miguel', 'murilo', 'nathan', 'nelson', 'nicolas', 'nilton', 'otavio', 'paulo', 'pedro',
+  'rafael', 'renan', 'renato', 'ricardo', 'roberto', 'robson', 'rodrigo', 'rogerio', 'romualdo',
+  'ronaldo', 'rubens', 'samuel', 'sergio', 'silvio', 'thiago', 'tiago', 'vagner', 'valdir',
+  'victor', 'vinicius', 'vitor', 'wagner', 'walter', 'wellington', 'wesley', 'william', 'wilson',
+  'yuri',
+]);
+
+const NOMES_FEMININOS_SEGUROS = new Set([
+  'adriana', 'alessandra', 'alice', 'aline', 'amanda', 'ana', 'andrea', 'andreia', 'angelica',
+  'barbara', 'beatriz', 'bianca', 'bruna', 'camila', 'carina', 'carla', 'carolina', 'caroline',
+  'catarina', 'celia', 'cintia', 'claudia', 'cristiana', 'cristiane', 'cristina', 'daiane',
+  'daniela', 'daniele', 'dayane', 'debora', 'denise', 'edna', 'elaine', 'eliana', 'eliane',
+  'elisangela', 'elizabeth', 'emanuelle', 'erica', 'fabiana', 'fernanda', 'flavia', 'gabriela',
+  'gabrielle', 'giovana', 'giovanna', 'giselle', 'gisele', 'helena', 'ingrid', 'isabel',
+  'isabela', 'isabella', 'isadora', 'jana', 'janaina', 'jaqueline', 'jessica', 'joana', 'julia',
+  'juliana', 'karina', 'karine', 'katia', 'kelly', 'lara', 'larissa', 'laura', 'leticia',
+  'lilian', 'liliane', 'livia', 'lorena', 'luana', 'luciana', 'luisa', 'luiza', 'marcela',
+  'marcia', 'maria', 'mariana', 'marina', 'marlene', 'marta', 'mayara', 'melissa', 'michele',
+  'michelle', 'milena', 'miriam', 'monica', 'natalia', 'nathalia', 'nicole', 'paloma', 'patricia',
+  'paula', 'priscila', 'priscilla', 'rafaela', 'raquel', 'regina', 'renata', 'rita', 'roberta',
+  'rosana', 'rosangela', 'sabrina', 'sandra', 'sara', 'sarah', 'silvana', 'simone', 'sofia',
+  'sonia', 'stephany', 'stephanie', 'suelen', 'sueli', 'talita', 'tatiana', 'tatiane', 'thais',
+  'valeria', 'vanessa', 'vera', 'veronica', 'vitoria', 'vivian', 'viviane', 'yasmin',
+]);
+
+/**
+ * Classificação conservadora de sexo pelo primeiro nome (sem inventar quando houver dúvida).
+ */
+export function inferirSexoPorNome(nomeCompleto?: string): SexoAtleta {
+  if (!nomeCompleto || !nomeCompleto.trim()) return 'a_confirmar';
+  const primeiro = nomeCompleto
+    .trim()
+    .split(/\s+/)[0]
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+
+  if (!primeiro) return 'a_confirmar';
+  if (NOMES_MASCULINOS_SEGUROS.has(primeiro) && !NOMES_FEMININOS_SEGUROS.has(primeiro)) {
+    return 'masculino';
+  }
+  if (NOMES_FEMININOS_SEGUROS.has(primeiro) && !NOMES_MASCULINOS_SEGUROS.has(primeiro)) {
+    return 'feminino';
+  }
+  return 'a_confirmar';
+}

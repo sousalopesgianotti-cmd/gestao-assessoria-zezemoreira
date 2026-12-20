@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Atleta, Plano } from '@/types';
+import { Atleta, Plano, SexoAtleta } from '@/types';
+import { calcularFaixaEtaria, inferirSexoPorNome } from '@/lib/utils';
 import { 
   X, 
   Save, 
@@ -46,7 +47,7 @@ export function AthleteModal({
   const [observacoes, setObservacoes] = useState('');
   
   // Campos da Ficha Cadastral Oficial
-  const [rg, setRg] = useState('');
+  const [sexo, setSexo] = useState<SexoAtleta>('a_confirmar');
   const [dataNascimento, setDataNascimento] = useState('');
   const [cidade, setCidade] = useState('');
   const [endereco, setEndereco] = useState('');
@@ -57,7 +58,7 @@ export function AthleteModal({
 
   const [erroDuplicidade, setErroDuplicidade] = useState<string | null>(null);
 
-  // Cálculo automático da idade em tempo real a partir da data de nascimento
+  // Cálculo automático da idade e faixa etária oficial pelo ano do aniversário
   const idadeCalculada = useMemo(() => {
     if (!dataNascimento) return null;
     try {
@@ -75,6 +76,8 @@ export function AthleteModal({
     }
   }, [dataNascimento]);
 
+  const faixaCalculada = useMemo(() => calcularFaixaEtaria(dataNascimento), [dataNascimento]);
+
   useEffect(() => {
     if (!isOpen) return;
     setErroDuplicidade(null);
@@ -90,7 +93,7 @@ export function AthleteModal({
       setFormaPagamento(athleteToEdit.forma_pagamento_preferencial);
       setStatus(athleteToEdit.status);
       setObservacoes(athleteToEdit.observacoes || '');
-      setRg(athleteToEdit.rg || '');
+      setSexo(athleteToEdit.sexo || inferirSexoPorNome(athleteToEdit.nome));
       setDataNascimento(athleteToEdit.data_nascimento || '');
       setCidade(athleteToEdit.cidade || '');
       setEndereco(athleteToEdit.endereco || '');
@@ -114,7 +117,7 @@ export function AthleteModal({
       setFormaPagamento('Pix');
       setStatus('ativo');
       setObservacoes('');
-      setRg('');
+      setSexo('a_confirmar');
       setDataNascimento('');
       setCidade('');
       setEndereco('');
@@ -193,7 +196,7 @@ export function AthleteModal({
       forma_pagamento_preferencial: formaPagamento,
       status,
       observacoes: observacoes.trim(),
-      rg: rg.trim() || undefined,
+      sexo,
       data_nascimento: dataNascimento || undefined,
       cidade: cidade.trim() || undefined,
       endereco: endereco.trim() || undefined,
@@ -284,7 +287,7 @@ export function AthleteModal({
               </div>
             </div>
 
-            {/* Linha 2: CPF * | RG / Documento */}
+            {/* Linha 2: CPF * | Sexo */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
@@ -301,33 +304,36 @@ export function AthleteModal({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-                  <FileText className="w-3.5 h-3.5 text-slate-500" />
-                  RG / Documento de Identidade
+                  <User className="w-3.5 h-3.5 text-slate-500" />
+                  Sexo *
                 </label>
-                <input
-                  type="text"
-                  value={rg}
-                  onChange={(e) => setRg(e.target.value)}
-                  placeholder="Ex: 12.345.678-9"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none font-mono"
-                />
+                <select
+                  value={sexo}
+                  onChange={(e) => setSexo(e.target.value as SexoAtleta)}
+                  aria-label="Sexo do atleta"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white font-medium"
+                >
+                  <option value="masculino">Masculino</option>
+                  <option value="feminino">Feminino</option>
+                  <option value="a_confirmar">A confirmar</option>
+                </select>
               </div>
             </div>
 
-            {/* Linha 3: Data de Nascimento (com Idade Calculada em tempo real) | WhatsApp (Cobrança) * */}
+            {/* Linha 3: Data de Nascimento + Faixa Etária Automática | WhatsApp */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <div className="flex items-center justify-between mb-1">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-slate-500" />
                     Data de Nascimento
                   </label>
                   {idadeCalculada ? (
                     <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-full animate-in fade-in">
-                      ✨ Idade: {idadeCalculada}
+                      Idade: {idadeCalculada}
                     </span>
                   ) : (
-                    <span className="text-[10px] text-slate-400">Idade calculada auto</span>
+                    <span className="text-[10px] text-slate-400">Calculado automaticamente</span>
                   )}
                 </div>
                 <input
@@ -336,6 +342,18 @@ export function AthleteModal({
                   onChange={(e) => setDataNascimento(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 outline-none bg-white font-medium"
                 />
+                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px]">
+                  <span className="font-semibold text-slate-600">Faixa Etária ({new Date().getFullYear()}):</span>
+                  <span
+                    className={`font-bold ${
+                      faixaCalculada.categoriaId === 'sem_data'
+                        ? 'text-slate-400'
+                        : 'text-emerald-800'
+                    }`}
+                  >
+                    {faixaCalculada.textoCompleto}
+                  </span>
+                </div>
               </div>
 
               <div>

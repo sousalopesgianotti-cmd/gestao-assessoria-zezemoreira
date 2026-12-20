@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS public.atletas (
     forma_pagamento_preferencial VARCHAR(50) DEFAULT 'Pix',
     status VARCHAR(20) NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'inativo', 'trancado')),
     observacoes TEXT,
-    rg TEXT,
+    sexo TEXT DEFAULT 'a_confirmar',
     data_nascimento TEXT,
     cidade TEXT,
     endereco TEXT,
@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS public.atletas (
     ficha_gerada_em TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS sexo TEXT DEFAULT 'a_confirmar';
 
 -- Compatibilidade incremental caso a tabela atletas já exista em versão anterior
 ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS plano_nome TEXT;

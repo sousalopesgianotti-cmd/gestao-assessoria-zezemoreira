@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Atleta, Plano, Mensalidade, AcaoMensalidadesExclusao } from '@/types';
+import { Atleta, Plano, Mensalidade, AcaoMensalidadesExclusao, SexoAtleta } from '@/types';
 import { 
   Users, 
   UserPlus, 
@@ -18,7 +18,10 @@ import {
   formatPhone, 
   formatDateTime, 
   compareNamesAlphabetically,
-  buildVencimentoDiasOptions
+  buildVencimentoDiasOptions,
+  FAIXAS_ETARIAS_OFICIAIS,
+  calcularFaixaEtaria,
+  formatarSexoAtleta
 } from '@/lib/utils';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
@@ -57,6 +60,8 @@ export function AthleteList({
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | 'ativo' | 'inativo'>('todos');
   const [diaFilter, setDiaFilter] = useState<string>('todos');
+  const [sexoFilter, setSexoFilter] = useState<'todos' | SexoAtleta>('todos');
+  const [faixaFilter, setFaixaFilter] = useState<string>('todas');
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -106,11 +111,15 @@ export function AthleteList({
 
         const matchesStatus = statusFilter === 'todos' || atleta.status === statusFilter;
         const matchesDia = diaFilter === 'todos' || String(atleta.dia_vencimento) === diaFilter;
+        const sexoAtleta = atleta.sexo || 'a_confirmar';
+        const matchesSexo = sexoFilter === 'todos' || sexoAtleta === sexoFilter;
+        const faixaInfo = calcularFaixaEtaria(atleta.data_nascimento);
+        const matchesFaixa = faixaFilter === 'todas' || faixaInfo.categoriaId === faixaFilter;
 
-        return matchesSearch && matchesStatus && matchesDia;
+        return matchesSearch && matchesStatus && matchesDia && matchesSexo && matchesFaixa;
       })
       .sort((a, b) => compareNamesAlphabetically(a.nome, b.nome));
-  }, [atletas, searchTerm, statusFilter, diaFilter]);
+  }, [atletas, searchTerm, statusFilter, diaFilter, sexoFilter, faixaFilter]);
 
   const totalAtivos = atletas.filter(a => a.status === 'ativo').length;
   const totalInativos = atletas.filter(a => a.status !== 'ativo').length;
@@ -222,6 +231,34 @@ export function AthleteList({
               <option key={dia} value={String(dia)}>Vencimento Dia {dia}</option>
             ))}
           </select>
+
+          <select
+            value={sexoFilter}
+            onChange={(e) => setSexoFilter(e.target.value as 'todos' | SexoAtleta)}
+            aria-label="Filtrar por sexo"
+            className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl bg-white outline-none font-medium text-slate-700"
+          >
+            <option value="todos">Todos os Sexos</option>
+            <option value="masculino">Masculino</option>
+            <option value="feminino">Feminino</option>
+            <option value="a_confirmar">A confirmar</option>
+          </select>
+
+          <select
+            value={faixaFilter}
+            onChange={(e) => setFaixaFilter(e.target.value)}
+            aria-label="Filtrar por faixa etária"
+            className="px-3 py-1.5 text-xs border border-slate-300 rounded-xl bg-white outline-none font-medium text-slate-700"
+          >
+            <option value="todas">Todas as Faixas Etárias</option>
+            {FAIXAS_ETARIAS_OFICIAIS.map((fx) => (
+              <option key={fx.codigo} value={fx.codigo}>
+                {fx.codigo} - {fx.label}
+              </option>
+            ))}
+            <option value="abaixo_15">Abaixo de 15 anos</option>
+            <option value="sem_data">Aguardando data nasc.</option>
+          </select>
         </div>
       </div>
 
@@ -254,13 +291,38 @@ export function AthleteList({
 
                   return (
                     <tr key={atleta.id} className={`transition-colors ${atleta.status !== 'ativo' ? 'bg-slate-50/50 opacity-80' : 'hover:bg-slate-50/80'}`}>
-                      {/* Atleta Info com Matrícula Fixa */}
+                      {/* Atleta Info com Matrícula Fixa, Sexo e Faixa Etária */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-2 whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-slate-900 text-cyan-300 border border-slate-700 shrink-0 whitespace-nowrap">
-                            #ZM-{String(atleta.matricula || 1).padStart(3, '0')}
-                          </span>
-                          <span className="font-semibold text-slate-900 whitespace-nowrap">{atleta.nome}</span>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono bg-slate-900 text-cyan-300 border border-slate-700 shrink-0 whitespace-nowrap">
+                              #ZM-{String(atleta.matricula || 1).padStart(3, '0')}
+                            </span>
+                            <span className="font-semibold text-slate-900 whitespace-nowrap">{atleta.nome}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.2 rounded text-[10px] font-semibold ${
+                                atleta.sexo === 'masculino'
+                                  ? 'bg-sky-50 text-sky-700 border border-sky-200/80'
+                                  : atleta.sexo === 'feminino'
+                                  ? 'bg-pink-50 text-pink-700 border border-pink-200/80'
+                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              }`}
+                            >
+                              {formatarSexoAtleta(atleta.sexo)}
+                            </span>
+                            {(() => {
+                              const fx = calcularFaixaEtaria(atleta.data_nascimento);
+                              return fx.categoriaId !== 'sem_data' ? (
+                                <span className="px-2 py-0.2 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+                                  {fx.textoCompleto}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">Sem data nasc.</span>
+                              );
+                            })()}
+                          </div>
                         </div>
                       </td>
 

@@ -1,5 +1,14 @@
 export type StatusAtleta = 'ativo' | 'inativo' | 'trancado';
 
+export type SexoAtleta = 'masculino' | 'feminino' | 'a_confirmar';
+
+export interface FaixaEtariaInfo {
+  codigo: string;
+  label: string;
+  minIdade: number;
+  maxIdade: number | null;
+}
+
 export type StatusMensalidade = 'pendente' | 'pago' | 'atrasado';
 
 export type CategoriaDespesa = 
@@ -35,7 +44,7 @@ export interface Atleta {
   forma_pagamento_preferencial: 'Pix' | 'Cartão' | 'Transferência' | 'Dinheiro';
   status: StatusAtleta;
   observacoes?: string;
-  rg?: string;
+  sexo?: SexoAtleta;
   data_nascimento?: string;
   cidade?: string;
   endereco?: string;
