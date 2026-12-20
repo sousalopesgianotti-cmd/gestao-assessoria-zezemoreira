@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
 import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2, AlignLeft } from 'lucide-react';
 import { compactarComprovanteMobile, formatDate } from '@/lib/utils';
+import { ordenarDespesasCronologicamente } from '@/lib/storage';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
 import { ConfirmExclusaoDespesaModal } from './ConfirmExclusaoDespesaModal';
@@ -68,6 +69,7 @@ export function DespesasView({
   const [despesaParaComprovante, setDespesaParaComprovante] = useState<Despesa | null>(null);
   const [despesaParaDetalhes, setDespesaParaDetalhes] = useState<Despesa | null>(null);
   const [despesaParaExcluir, setDespesaParaExcluir] = useState<Despesa | null>(null);
+  const [ordemData, setOrdemData] = useState<'desc' | 'asc'>('desc');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -79,6 +81,11 @@ export function DespesasView({
   ];
 
   const totalDespesas = despesas.reduce((acc, d) => acc + d.valor, 0);
+
+  const despesasOrdenadas = React.useMemo(
+    () => ordenarDespesasCronologicamente(despesas, ordemData),
+    [despesas, ordemData]
+  );
 
   const handlePrevMes = () => {
     if (mesSelecionado === 1) {
@@ -327,21 +334,34 @@ export function DespesasView({
               <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 <th className="py-3 px-4">Gasto / Descrição</th>
                 <th className="py-3 px-4">Categoria</th>
-                <th className="py-3 px-4">Data</th>
+                <th className="py-2.5 px-4">
+                  <div className="flex items-center gap-1.5">
+                    <span>Data</span>
+                    <select
+                      value={ordemData}
+                      onChange={(e) => setOrdemData(e.target.value as 'desc' | 'asc')}
+                      aria-label="Ordenar extrato por data"
+                      className="text-[10px] font-semibold normal-case tracking-normal text-slate-700 bg-white border border-slate-200 rounded-md px-1.5 py-0.5 outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                    >
+                      <option value="desc">Maior → Menor</option>
+                      <option value="asc">Menor → Maior</option>
+                    </select>
+                  </div>
+                </th>
                 <th className="py-3 px-4">Valor</th>
                 <th className="py-3 px-4">Comprovante</th>
                 <th className="py-3 px-4 text-right">Ação</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-              {despesas.length === 0 ? (
+              {despesasOrdenadas.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-10 text-slate-400">
                     Nenhuma despesa registrada para {mesesNomes[mesSelecionado - 1]} de {anoSelecionado}.
                   </td>
                 </tr>
               ) : (
-                despesas.map((d) => (
+                despesasOrdenadas.map((d) => (
                   <tr key={d.id} className="hover:bg-slate-50/80 transition-colors">
                     <td className="py-3.5 px-4">
                       <button

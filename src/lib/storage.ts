@@ -192,13 +192,17 @@ function sanitizarDespesasDuplicadas(despesas: Despesa[]): { lista: Despesa[]; a
   return { lista: Array.from(mapa.values()), alterou };
 }
 
-function ordenarDespesasCronologicamente(despesas: Despesa[]): Despesa[] {
+export function ordenarDespesasCronologicamente(
+  despesas: Despesa[],
+  direcao: 'desc' | 'asc' = 'desc'
+): Despesa[] {
+  const fator = direcao === 'desc' ? -1 : 1;
   return [...despesas].sort((a, b) => {
     const cmpData = (a.data_despesa || '').localeCompare(b.data_despesa || '');
-    if (cmpData !== 0) return cmpData;
+    if (cmpData !== 0) return cmpData * fator;
     const cmpCriado = (a.created_at || '').localeCompare(b.created_at || '');
-    if (cmpCriado !== 0) return cmpCriado;
-    return (a.id || '').localeCompare(b.id || '');
+    if (cmpCriado !== 0) return cmpCriado * fator;
+    return (a.id || '').localeCompare(b.id || '') * fator;
   });
 }
 
