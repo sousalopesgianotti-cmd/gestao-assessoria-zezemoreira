@@ -1,7 +1,7 @@
 import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroMes, PixConfig, Usuario, SessaoUsuario, TreinoEvento, FechamentoMesRegistro, MovimentoCaixinha, EstadoCaixaReserva, TipoMovimentoCaixinha, PastaFechamentoMes, AcaoMensalidadesExclusao, AtletaExcluidoRegistro, EstadoAtletasExcluidos, ResumoExclusaoAtleta, SexoAtleta } from '@/types';
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS, INITIAL_TREINOS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
-import { compareNamesAlphabetically, inferirSexoPorNome } from './utils';
+import { compareNamesAlphabetically, inferirSexoPorNome, isCategoriaUsoPessoal } from './utils';
 
 export const DEFAULT_PIX_CONFIG: PixConfig = {
   tipo: 'Celular',
@@ -2491,6 +2491,11 @@ export const DataService = {
     });
 
     const total_despesas = despesas.reduce((acc, d) => acc + d.valor, 0);
+    const total_uso_pessoal = despesas
+      .filter(d => isCategoriaUsoPessoal(d.categoria))
+      .reduce((acc, d) => acc + d.valor, 0);
+    const total_despesas_assessoria = Math.max(0, total_despesas - total_uso_pessoal);
+    const resultado_operacional = total_recebido - total_despesas_assessoria;
     const saldo_liquido = total_recebido - total_despesas;
     const taxa_inadimplencia_percentual = total_previsto > 0
       ? Math.round((total_atrasado / total_previsto) * 100)
@@ -2504,6 +2509,9 @@ export const DataService = {
       total_pendente,
       total_atrasado,
       total_despesas,
+      total_uso_pessoal,
+      total_despesas_assessoria,
+      resultado_operacional,
       saldo_liquido,
       taxa_inadimplencia_percentual,
     };

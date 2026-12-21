@@ -571,3 +571,10 @@ export function inferirSexoPorNome(nomeCompleto?: string): SexoAtleta {
   }
   return 'a_confirmar';
 }
+
+/**
+ * Verifica se a categoria da despesa corresponde a "Uso Pessoal" (normalizado).
+ */
+export function isCategoriaUsoPessoal(categoria?: string | null): boolean {
+  return (categoria || '').trim().toLowerCase() === 'uso pessoal';
+}

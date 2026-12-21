@@ -19,6 +19,7 @@ export type CategoriaDespesa =
   | 'Taxas / Federação' 
   | 'Marketing' 
   | 'Operacional' 
+  | 'Uso Pessoal'
   | 'Outros';
 
 export interface Plano {
@@ -109,6 +110,9 @@ export interface ResumoFinanceiroMes {
   total_pendente: number;
   total_atrasado: number;
   total_despesas: number;
+  total_uso_pessoal: number;
+  total_despesas_assessoria: number;
+  resultado_operacional: number;
   saldo_liquido: number;
   taxa_inadimplencia_percentual: number;
 }

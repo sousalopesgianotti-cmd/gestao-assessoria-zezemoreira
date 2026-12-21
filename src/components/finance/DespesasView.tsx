@@ -2,8 +2,8 @@
 
 import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
-import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2, AlignLeft } from 'lucide-react';
-import { compactarComprovanteMobile, formatDate } from '@/lib/utils';
+import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2, AlignLeft, User } from 'lucide-react';
+import { compactarComprovanteMobile, formatDate, isCategoriaUsoPessoal } from '@/lib/utils';
 import { ordenarDespesasCronologicamente } from '@/lib/storage';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
@@ -29,6 +29,7 @@ const CATEGORIAS: CategoriaDespesa[] = [
   'Taxas / Federação',
   'Marketing',
   'Operacional',
+  'Uso Pessoal',
   'Outros',
 ];
 
@@ -70,6 +71,7 @@ export function DespesasView({
   const [despesaParaDetalhes, setDespesaParaDetalhes] = useState<Despesa | null>(null);
   const [despesaParaExcluir, setDespesaParaExcluir] = useState<Despesa | null>(null);
   const [ordemData, setOrdemData] = useState<'desc' | 'asc'>('desc');
+  const [filtroCategoria, setFiltroCategoria] = useState<'todas' | 'assessoria' | 'uso_pessoal' | CategoriaDespesa>('todas');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -81,11 +83,24 @@ export function DespesasView({
   ];
 
   const totalDespesas = despesas.reduce((acc, d) => acc + d.valor, 0);
+  const totalUsoPessoal = despesas
+    .filter((d) => isCategoriaUsoPessoal(d.categoria))
+    .reduce((acc, d) => acc + d.valor, 0);
+  const totalAssessoria = Math.max(0, totalDespesas - totalUsoPessoal);
+  const qtdUsoPessoal = despesas.filter((d) => isCategoriaUsoPessoal(d.categoria)).length;
+  const qtdAssessoria = despesas.length - qtdUsoPessoal;
 
-  const despesasOrdenadas = React.useMemo(
-    () => ordenarDespesasCronologicamente(despesas, ordemData),
-    [despesas, ordemData]
-  );
+  const despesasOrdenadas = React.useMemo(() => {
+    const ordenadas = ordenarDespesasCronologicamente(despesas, ordemData);
+    if (filtroCategoria === 'todas') return ordenadas;
+    if (filtroCategoria === 'uso_pessoal') {
+      return ordenadas.filter((d) => isCategoriaUsoPessoal(d.categoria));
+    }
+    if (filtroCategoria === 'assessoria') {
+      return ordenadas.filter((d) => !isCategoriaUsoPessoal(d.categoria));
+    }
+    return ordenadas.filter((d) => d.categoria === filtroCategoria);
+  }, [despesas, ordemData, filtroCategoria]);
 
   const handlePrevMes = () => {
     if (mesSelecionado === 1) {
@@ -326,6 +341,69 @@ export function DespesasView({
         </div>
       )}
 
+      {/* Resumo & Filtro Rápido por Escopo (Assessoria vs Uso Pessoal) */}
+      <div className="bg-white rounded-2xl px-4 py-3 border border-slate-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setFiltroCategoria('todas')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              filtroCategoria === 'todas'
+                ? 'bg-slate-900 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            Todas ({despesas.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFiltroCategoria('assessoria')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              filtroCategoria === 'assessoria'
+                ? 'bg-rose-700 text-white shadow-xs'
+                : 'bg-rose-50 text-rose-800 border border-rose-200/80 hover:bg-rose-100'
+            }`}
+          >
+            Assessoria ({qtdAssessoria}) • {displayCurrency(totalAssessoria)}
+          </button>
+          <button
+            type="button"
+            onClick={() => setFiltroCategoria('uso_pessoal')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              filtroCategoria === 'uso_pessoal'
+                ? 'bg-amber-600 text-white shadow-xs'
+                : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+            }`}
+          >
+            <User className="w-3.5 h-3.5" />
+            <span>
+              Uso Pessoal ({qtdUsoPessoal}) • {displayCurrency(totalUsoPessoal)}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 text-xs">
+          <label htmlFor="filtro-categoria-despesa" className="text-slate-500 font-semibold shrink-0">
+            Categoria:
+          </label>
+          <select
+            id="filtro-categoria-despesa"
+            value={filtroCategoria}
+            onChange={(e) => setFiltroCategoria(e.target.value as any)}
+            className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+          >
+            <option value="todas">Todas as categorias</option>
+            <option value="assessoria">Somente Assessoria (Operacional)</option>
+            <option value="uso_pessoal">Somente Uso Pessoal</option>
+            {CATEGORIAS.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       {/* Table of Expenses */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
@@ -357,7 +435,20 @@ export function DespesasView({
               {despesasOrdenadas.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-center py-10 text-slate-400">
-                    Nenhuma despesa registrada para {mesesNomes[mesSelecionado - 1]} de {anoSelecionado}.
+                    {despesas.length > 0 ? (
+                      <div className="space-y-2">
+                        <p>Nenhuma despesa encontrada no filtro selecionado.</p>
+                        <button
+                          type="button"
+                          onClick={() => setFiltroCategoria('todas')}
+                          className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs cursor-pointer"
+                        >
+                          Mostrar todas as despesas
+                        </button>
+                      </div>
+                    ) : (
+                      <>Nenhuma despesa registrada para {mesesNomes[mesSelecionado - 1]} de {anoSelecionado}.</>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -387,10 +478,17 @@ export function DespesasView({
                       </button>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700">
-                        <Tag className="w-3 h-3 text-slate-400" />
-                        {d.categoria}
-                      </span>
+                      {isCategoriaUsoPessoal(d.categoria) ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300/80">
+                          <User className="w-3 h-3 text-amber-700" />
+                          {d.categoria}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-700">
+                          <Tag className="w-3 h-3 text-slate-400" />
+                          {d.categoria}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-slate-600">{formatDate(d.data_despesa)}</td>
                     <td className="py-3.5 px-4 font-bold text-rose-700 text-sm">
@@ -654,7 +752,9 @@ export function DespesasView({
                 </div>
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Categoria</span>
-                  <strong className="text-slate-800">{despesaParaDetalhes.categoria}</strong>
+                  <strong className={isCategoriaUsoPessoal(despesaParaDetalhes.categoria) ? 'text-amber-800' : 'text-slate-800'}>
+                    {despesaParaDetalhes.categoria}
+                  </strong>
                 </div>
                 <div className="text-right">
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Valor</span>

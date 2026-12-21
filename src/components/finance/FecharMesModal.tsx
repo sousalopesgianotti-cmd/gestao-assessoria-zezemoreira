@@ -100,11 +100,21 @@ export function FecharMesModal({
               <span className="font-bold text-emerald-700">{displayCurrency(resumo.total_recebido)}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500">Despesas do Mês:</span>
-              <span className="font-bold text-rose-700">{displayCurrency(resumo.total_despesas)}</span>
+              <span className="text-slate-500">Despesas da Assessoria:</span>
+              <span className="font-bold text-rose-700">{displayCurrency(resumo.total_despesas_assessoria)}</span>
             </div>
+            <div className="flex items-center justify-between">
+              <span className="text-amber-700 font-semibold">Uso Pessoal:</span>
+              <span className="font-bold text-amber-700">{displayCurrency(resumo.total_uso_pessoal)}</span>
+            </div>
+            {resumo.total_uso_pessoal > 0 && (
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="text-slate-500">Resultado Operacional (sem Uso Pessoal):</span>
+                <span className="font-bold text-slate-700">{displayCurrency(resumo.resultado_operacional)}</span>
+              </div>
+            )}
             <div className="flex items-center justify-between pt-1.5 border-t border-slate-200">
-              <span className="font-bold text-slate-800">Resultado Líquido:</span>
+              <span className="font-bold text-slate-800">Resultado Líquido (Caixa Real):</span>
               <span
                 className={`text-sm font-extrabold ${
                   temSobraPositiva ? 'text-emerald-700' : 'text-rose-700'

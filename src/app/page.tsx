@@ -65,6 +65,9 @@ export default function Home() {
     total_pendente: 0,
     total_atrasado: 0,
     total_despesas: 0,
+    total_uso_pessoal: 0,
+    total_despesas_assessoria: 0,
+    resultado_operacional: 0,
     saldo_liquido: 0,
     taxa_inadimplencia_percentual: 0,
   });
