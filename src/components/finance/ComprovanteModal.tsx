@@ -1,9 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Download, FileText } from 'lucide-react';
 import { Mensalidade } from '@/types';
 import { formatCurrency, formatDate } from '@/lib/utils';
+import { isIdbMarker, isImagemComprovanteUrl, resolverUrlComprovanteAsync } from '@/lib/comprovantesCache';
 
 interface ComprovanteModalProps {
   isOpen: boolean;
@@ -16,10 +17,29 @@ export function ComprovanteModal({
   onClose,
   mensalidade,
 }: ComprovanteModalProps) {
+  const [urlResolvida, setUrlResolvida] = useState<string | undefined>(mensalidade?.comprovante_url);
+
+  useEffect(() => {
+    let ativo = true;
+    const rawUrl = mensalidade?.comprovante_url;
+    setUrlResolvida(rawUrl);
+    if (isIdbMarker(rawUrl)) {
+      void resolverUrlComprovanteAsync(rawUrl).then((resolved) => {
+        if (ativo && resolved) {
+          setUrlResolvida(resolved);
+        }
+      });
+    }
+    return () => {
+      ativo = false;
+    };
+  }, [mensalidade?.id, mensalidade?.comprovante_url]);
+
   if (!isOpen || !mensalidade) return null;
 
-  const url = mensalidade.comprovante_url;
-  const isImage = url?.startsWith('data:image') || url?.match(/\.(jpeg|jpg|gif|png)$/i);
+  const url = urlResolvida;
+  const carregandoCache = isIdbMarker(url);
+  const isImage = !carregandoCache && isImagemComprovanteUrl(url);
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
@@ -54,7 +74,11 @@ export function ComprovanteModal({
           </div>
 
           <div className="min-h-[250px] max-h-[450px] bg-slate-100 rounded-xl overflow-hidden flex items-center justify-center border border-slate-200">
-            {url && isImage ? (
+            {carregandoCache ? (
+              <div className="text-center p-8 text-slate-500 text-xs">
+                Carregando comprovante do armazenamento local...
+              </div>
+            ) : url && isImage ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={url}
@@ -69,6 +93,8 @@ export function ComprovanteModal({
                 </p>
                 <a
                   href={url}
+                  target={url.startsWith('http') ? '_blank' : undefined}
+                  rel={url.startsWith('http') ? 'noopener noreferrer' : undefined}
                   download={mensalidade.comprovante_nome || 'comprovante.pdf'}
                   className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm"
                 >

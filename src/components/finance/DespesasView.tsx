@@ -4,6 +4,7 @@ import React, { useState, useRef } from 'react';
 import { Despesa, CategoriaDespesa } from '@/types';
 import { TrendingDown, Plus, Trash2, Edit3, Calendar, Tag, DollarSign, X, Upload, FileText, Eye, Download, CheckCircle2, AlignLeft, User } from 'lucide-react';
 import { compactarComprovanteMobile, formatDate, isCategoriaUsoPessoal } from '@/lib/utils';
+import { isIdbMarker, isImagemComprovanteUrl, resolverUrlComprovanteAsync } from '@/lib/comprovantesCache';
 import { ordenarDespesasCronologicamente } from '@/lib/storage';
 import { usePrivacy } from '@/context/PrivacyContext';
 import { PrivacyToggleButton } from '@/components/PrivacyToggleButton';
@@ -143,7 +144,13 @@ export function DespesasView({
     setCategoria(d.categoria);
     setValor(d.valor);
     setDataDespesa(d.data_despesa);
-    setComprovanteUrl(d.comprovante_url || '');
+    const rawCompUrl = d.comprovante_url || '';
+    setComprovanteUrl(rawCompUrl);
+    if (isIdbMarker(rawCompUrl)) {
+      void resolverUrlComprovanteAsync(rawCompUrl).then((resolved) => {
+        if (resolved) setComprovanteUrl(resolved);
+      });
+    }
     setComprovanteNome(d.comprovante_nome || (d.comprovante_url ? 'Comprovante anexado' : ''));
     setIsReadingFile(false);
     if (fileInputRef.current) {
@@ -497,7 +504,14 @@ export function DespesasView({
                     <td className="py-3.5 px-4">
                       {d.comprovante_url ? (
                         <button
-                          onClick={() => setDespesaParaComprovante(d)}
+                          onClick={async () => {
+                            if (isIdbMarker(d.comprovante_url)) {
+                              const resolved = await resolverUrlComprovanteAsync(d.comprovante_url);
+                              setDespesaParaComprovante({ ...d, comprovante_url: resolved || d.comprovante_url });
+                            } else {
+                              setDespesaParaComprovante(d);
+                            }
+                          }}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors shadow-xs"
                           title="Visualizar Comprovante Anexo"
                         >
@@ -858,8 +872,12 @@ export function DespesasView({
 
               <div className="min-h-[250px] max-h-[450px] bg-slate-100 rounded-xl overflow-hidden flex items-center justify-center border border-slate-200">
                 {despesaParaComprovante.comprovante_url &&
-                (despesaParaComprovante.comprovante_url.startsWith('data:image') ||
-                  despesaParaComprovante.comprovante_url.match(/\.(jpeg|jpg|gif|png)$/i)) ? (
+                isIdbMarker(despesaParaComprovante.comprovante_url) ? (
+                  <div className="text-center p-8 text-slate-500 text-xs">
+                    Carregando comprovante do armazenamento local...
+                  </div>
+                ) : despesaParaComprovante.comprovante_url &&
+                isImagemComprovanteUrl(despesaParaComprovante.comprovante_url) ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
                     src={despesaParaComprovante.comprovante_url}
@@ -874,6 +892,8 @@ export function DespesasView({
                     </p>
                     <a
                       href={despesaParaComprovante.comprovante_url}
+                      target={despesaParaComprovante.comprovante_url.startsWith('http') ? '_blank' : undefined}
+                      rel={despesaParaComprovante.comprovante_url.startsWith('http') ? 'noopener noreferrer' : undefined}
                       download={despesaParaComprovante.comprovante_nome || 'comprovante-despesa.pdf'}
                       className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-sm"
                     >

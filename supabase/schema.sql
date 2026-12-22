@@ -214,6 +214,18 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('comprovantes', 'comprovantes', true)
 ON CONFLICT (id) DO NOTHING;
 
+DROP POLICY IF EXISTS "Acesso publico leitura comprovantes" ON storage.objects;
+CREATE POLICY "Acesso publico leitura comprovantes" ON storage.objects
+FOR SELECT USING (bucket_id = 'comprovantes');
+
+DROP POLICY IF EXISTS "Upload anonimo comprovantes" ON storage.objects;
+CREATE POLICY "Upload anonimo comprovantes" ON storage.objects
+FOR INSERT WITH CHECK (bucket_id = 'comprovantes');
+
+DROP POLICY IF EXISTS "Atualizacao anonima comprovantes" ON storage.objects;
+CREATE POLICY "Atualizacao anonima comprovantes" ON storage.objects
+FOR UPDATE USING (bucket_id = 'comprovantes') WITH CHECK (bucket_id = 'comprovantes');
+
 -- ============================================================
 -- CARGA OFICIAL DOS 36 ATLETAS (Matrículas #ZM-001 a #ZM-036)
 -- ============================================================

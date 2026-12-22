@@ -170,6 +170,11 @@ export default function Home() {
 
   // Sincroniza do Supabase ao abrir e quando o usuário retorna ao navegador (PC ou Celular)
   useEffect(() => {
+    void DataService.inicializarAnexosLocais().then((alterou) => {
+      if (alterou) {
+        loadData();
+      }
+    });
     sincronizarAgora(true);
 
     const handleVisibilityOrFocus = () => {

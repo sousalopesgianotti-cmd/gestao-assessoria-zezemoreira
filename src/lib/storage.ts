@@ -2,6 +2,18 @@ import { Atleta, Plano, Mensalidade, Despesa, DisparoWhatsApp, ResumoFinanceiroM
 import { INITIAL_PLANOS, INITIAL_ATLETAS, INITIAL_MENSALIDADES, INITIAL_DESPESAS, INITIAL_DISPAROS, INITIAL_TREINOS } from './mock-data';
 import { supabase, isSupabaseConfigured } from './supabase';
 import { compareNamesAlphabetically, inferirSexoPorNome, isCategoriaUsoPessoal } from './utils';
+import {
+  buildIdbMarker,
+  dataUrlParaBlob,
+  getCacheKeyDespesa,
+  getCacheKeyMensalidade,
+  hidratarAnexosIdbParaMemoria,
+  isIdbMarker,
+  obterAnexoEmMemoria,
+  parseIdbMarker,
+  registrarAnexoEmCache,
+  removerAnexoDeCache,
+} from './comprovantesCache';
 
 export const DEFAULT_PIX_CONFIG: PixConfig = {
   tipo: 'Celular',
@@ -41,11 +53,201 @@ const STORAGE_KEYS = {
   FECHAMENTO_CAIXINHA: 'zeze_moreira_fechamento_caixinha_v1',
 };
 
+const MIN_DATA_URL_OFFLOAD_LEN = 512;
+
+function getCacheKeyPorStorageKey(storageKey: string, itemId: string): string | null {
+  if (storageKey === STORAGE_KEYS.DESPESAS) return getCacheKeyDespesa(itemId);
+  if (storageKey === STORAGE_KEYS.MENSALIDADES) return getCacheKeyMensalidade(itemId);
+  return null;
+}
+
+function prepararListaLeveLocalStorage<T>(key: string, value: T): T {
+  if (
+    (key !== STORAGE_KEYS.DESPESAS && key !== STORAGE_KEYS.MENSALIDADES) ||
+    !Array.isArray(value)
+  ) {
+    return value;
+  }
+
+  let alterou = false;
+  const leve = value.map((item: any) => {
+    if (
+      item?.id &&
+      typeof item.comprovante_url === 'string' &&
+      item.comprovante_url.startsWith('data:') &&
+      item.comprovante_url.length > MIN_DATA_URL_OFFLOAD_LEN
+    ) {
+      const cacheKey = getCacheKeyPorStorageKey(key, item.id);
+      if (cacheKey) {
+        registrarAnexoEmCache(cacheKey, item.comprovante_url);
+        alterou = true;
+        return { ...item, comprovante_url: buildIdbMarker(cacheKey) };
+      }
+    }
+    return item;
+  });
+
+  return (alterou ? leve : value) as unknown as T;
+}
+
+function reidratarListaDoLocalStorage<T>(key: string, value: T): T {
+  if (
+    (key !== STORAGE_KEYS.DESPESAS && key !== STORAGE_KEYS.MENSALIDADES) ||
+    !Array.isArray(value)
+  ) {
+    return value;
+  }
+
+  let alterou = false;
+  const hidratada = value.map((item: any) => {
+    if (item?.id && isIdbMarker(item.comprovante_url)) {
+      const cacheKey =
+        parseIdbMarker(item.comprovante_url) || getCacheKeyPorStorageKey(key, item.id);
+      if (cacheKey) {
+        const cached = obterAnexoEmMemoria(cacheKey);
+        if (cached) {
+          alterou = true;
+          return { ...item, comprovante_url: cached };
+        }
+      }
+    }
+    return item;
+  });
+
+  return (alterou ? hidratada : value) as unknown as T;
+}
+
+function descarregarAnexosAntigosNoLocalStorage(): boolean {
+  if (typeof window === 'undefined') return false;
+  let liberou = false;
+
+  for (const key of [STORAGE_KEYS.DESPESAS, STORAGE_KEYS.MENSALIDADES]) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) continue;
+
+      const temPesado = parsed.some(
+        (item: any) =>
+          item?.id &&
+          typeof item.comprovante_url === 'string' &&
+          item.comprovante_url.startsWith('data:') &&
+          item.comprovante_url.length > MIN_DATA_URL_OFFLOAD_LEN
+      );
+      if (!temPesado) continue;
+
+      const leve = prepararListaLeveLocalStorage(key, parsed);
+      localStorage.setItem(key, JSON.stringify(leve));
+      liberou = true;
+    } catch (err) {
+      console.warn(`Falha ao compactar anexos antigos de ${key}:`, err);
+    }
+  }
+
+  return liberou;
+}
+
+function isQuotaExceededError(error: any): boolean {
+  return (
+    error?.name === 'QuotaExceededError' ||
+    error?.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    error?.code === 22 ||
+    error?.code === 1014
+  );
+}
+
+function resolverUrlParaNuvem(
+  url?: string | null,
+  fallbackCacheKey?: string
+): string | null {
+  if (!url) return null;
+  if (isIdbMarker(url)) {
+    const key = parseIdbMarker(url) || fallbackCacheKey;
+    if (!key) return null;
+    return obterAnexoEmMemoria(key) ?? null;
+  }
+  return url;
+}
+
+async function tentarUploadComprovanteSupabaseStorage(params: {
+  pasta: 'despesas' | 'mensalidades';
+  id: string;
+  dataUrl?: string;
+}): Promise<string | null> {
+  if (!isSupabaseConfigured || !supabase || !params.dataUrl?.startsWith('data:')) {
+    return null;
+  }
+  const parsed = dataUrlParaBlob(params.dataUrl);
+  if (!parsed) return null;
+
+  const idLimpo = params.id.replace(/[^a-zA-Z0-9_-]/g, '');
+  const caminho = `${params.pasta}/${idLimpo}-${Date.now()}.${parsed.ext}`;
+
+  try {
+    const { error } = await supabase.storage
+      .from('comprovantes')
+      .upload(caminho, parsed.blob, {
+        contentType: parsed.contentType,
+        upsert: true,
+      });
+
+    if (error) {
+      console.warn(
+        'Upload direto no Supabase Storage indisponível (usando fallback seguro):',
+        error.message
+      );
+      return null;
+    }
+
+    const { data } = supabase.storage.from('comprovantes').getPublicUrl(caminho);
+    return data?.publicUrl || null;
+  } catch (err) {
+    console.warn('Falha ao enviar comprovante para o Supabase Storage:', err);
+    return null;
+  }
+}
+
+async function sincronizarMensalidadeComStorageSupabase(mensalidade: Mensalidade): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  const sbClient = supabase;
+  const copia = { ...mensalidade };
+
+  try {
+    if (copia.comprovante_url?.startsWith('data:')) {
+      const storageUrl = await tentarUploadComprovanteSupabaseStorage({
+        pasta: 'mensalidades',
+        id: copia.id,
+        dataUrl: copia.comprovante_url,
+      });
+      if (storageUrl) {
+        copia.comprovante_url = storageUrl;
+        const atuais = getStorageItem<Mensalidade[]>(STORAGE_KEYS.MENSALIDADES, INITIAL_MENSALIDADES);
+        const atualizada = atuais.map((m) =>
+          m.id === copia.id ? { ...m, comprovante_url: storageUrl } : m
+        );
+        setStorageItem(STORAGE_KEYS.MENSALIDADES, atualizada, true);
+        removerAnexoDeCache(getCacheKeyMensalidade(copia.id));
+      }
+    }
+
+    await sbClient
+      .from('mensalidades')
+      .upsert(serializarMensalidadeSupabase(copia), {
+        onConflict: 'atleta_id,mes_referencia,ano_referencia',
+      });
+  } catch (error) {
+    console.error('Erro ao sincronizar mensalidade no Supabase:', error);
+  }
+}
+
 function getStorageItem<T>(key: string, defaultValue: T): T {
   if (typeof window === 'undefined') return defaultValue;
   try {
     const item = localStorage.getItem(key);
-    return item ? JSON.parse(item) : defaultValue;
+    if (!item) return defaultValue;
+    const parsed = JSON.parse(item) as T;
+    return reidratarListaDoLocalStorage(key, parsed);
   } catch (error) {
     console.error(`Erro ao ler localStorage ${key}:`, error);
     return defaultValue;
@@ -56,14 +258,28 @@ let isHydratingFromCloud = false;
 
 function writeStorageIfChanged<T>(key: string, value: T): boolean {
   if (typeof window === 'undefined') return false;
+  const payloadLeve = prepararListaLeveLocalStorage(key, value);
+  const serialized = JSON.stringify(payloadLeve);
   try {
-    const serialized = JSON.stringify(value);
     if (localStorage.getItem(key) === serialized) {
       return false;
     }
     localStorage.setItem(key, serialized);
     return true;
-  } catch (error) {
+  } catch (error: any) {
+    if (isQuotaExceededError(error)) {
+      descarregarAnexosAntigosNoLocalStorage();
+      try {
+        if (localStorage.getItem(key) === serialized) {
+          return false;
+        }
+        localStorage.setItem(key, serialized);
+        return true;
+      } catch (retryErr) {
+        console.error(`Erro ao sincronizar localStorage ${key} após limpeza:`, retryErr);
+        return false;
+      }
+    }
     console.error(`Erro ao sincronizar localStorage ${key}:`, error);
     return false;
   }
@@ -71,8 +287,9 @@ function writeStorageIfChanged<T>(key: string, value: T): boolean {
 
 function setStorageItem<T>(key: string, value: T, silent = false): boolean {
   if (typeof window === 'undefined') return false;
+  const payloadLeve = prepararListaLeveLocalStorage(key, value);
+  const serialized = JSON.stringify(payloadLeve);
   try {
-    const serialized = JSON.stringify(value);
     const existing = localStorage.getItem(key);
     if (existing === serialized) {
       return true; // Previne qualquer loop recursivo se o dado for idêntico
@@ -83,10 +300,23 @@ function setStorageItem<T>(key: string, value: T, silent = false): boolean {
     }
     return true;
   } catch (error: any) {
-    console.error(`Erro ao salvar localStorage ${key}:`, error);
-    if (error?.name === 'QuotaExceededError' || error?.code === 22) {
-      alert('O espaço de armazenamento do navegador está cheio (provavelmente devido a anexos grandes). Tente enviar um comprovante menor (até 1MB) ou excluir anexos antigos.');
+    if (isQuotaExceededError(error)) {
+      descarregarAnexosAntigosNoLocalStorage();
+      try {
+        localStorage.setItem(key, serialized);
+        if (!silent) {
+          window.dispatchEvent(new Event('zeze_storage_updated'));
+        }
+        return true;
+      } catch (retryError: any) {
+        console.error(`Erro ao salvar localStorage ${key} após limpeza:`, retryError);
+        alert(
+          'O espaço de armazenamento do navegador está cheio. Tente enviar um comprovante menor ou excluir anexos muito antigos.'
+        );
+        return false;
+      }
     }
+    console.error(`Erro ao salvar localStorage ${key}:`, error);
     return false;
   }
 }
@@ -336,7 +566,7 @@ function serializarMensalidadeSupabase(m: Mensalidade) {
     status: m.status || 'pendente',
     data_pagamento: m.data_pagamento ?? null,
     forma_pagamento: m.forma_pagamento ?? 'Pix',
-    comprovante_url: m.comprovante_url ?? null,
+    comprovante_url: resolverUrlParaNuvem(m.comprovante_url, getCacheKeyMensalidade(m.id)),
     comprovante_nome: m.comprovante_nome ?? null,
     comprovante_enviado_por_atleta: Boolean(m.comprovante_enviado_por_atleta),
     comprovante_enviado_em: m.comprovante_enviado_em ?? null,
@@ -353,7 +583,7 @@ function serializarDespesaSupabase(d: Despesa) {
     categoria: d.categoria,
     valor: Number(d.valor ?? 0),
     data_despesa: d.data_despesa,
-    comprovante_url: d.comprovante_url ?? null,
+    comprovante_url: resolverUrlParaNuvem(d.comprovante_url, getCacheKeyDespesa(d.id)),
     comprovante_nome: d.comprovante_nome ?? null,
     created_at: d.created_at ?? new Date().toISOString(),
   };
@@ -821,6 +1051,16 @@ async function persistirDespesaSupabase(
 }
 
 export const DataService = {
+  async inicializarAnexosLocais(): Promise<boolean> {
+    const liberou = descarregarAnexosAntigosNoLocalStorage();
+    const hidratados = await hidratarAnexosIdbParaMemoria();
+    if ((liberou || hidratados > 0) && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('zeze_storage_updated'));
+      return true;
+    }
+    return false;
+  },
+
   isSupabaseConnected(): boolean {
     return Boolean(isSupabaseConfigured && supabase);
   },
@@ -2096,17 +2336,7 @@ export const DataService = {
     setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
 
     // Persistência em Nuvem (Supabase)
-    if (isSupabaseConfigured && supabase) {
-      Promise.resolve(
-        supabase
-          .from('mensalidades')
-          .upsert(serializarMensalidadeSupabase(mensalidade), {
-            onConflict: 'atleta_id,mes_referencia,ano_referencia',
-          })
-      ).catch((error: any) => {
-        console.error('Erro ao dar baixa no Supabase:', error);
-      });
-    }
+    void sincronizarMensalidadeComStorageSupabase(mensalidade);
 
     // Registra envio de recibo apenas quando o usuário confirmou o disparo no WhatsApp
     if (params.enviarWhatsApp && mensalidade.atleta_whatsapp) {
@@ -2143,6 +2373,7 @@ export const DataService = {
     list[index].comprovante_enviado_em = undefined;
 
     setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
+    removerAnexoDeCache(getCacheKeyMensalidade(list[index].id));
 
     // Persistência em Nuvem (Supabase)
     if (isSupabaseConfigured && supabase) {
@@ -2183,18 +2414,7 @@ export const DataService = {
     };
 
     setStorageItem(STORAGE_KEYS.MENSALIDADES, list);
-
-    if (isSupabaseConfigured && supabase) {
-      Promise.resolve(
-        supabase
-          .from('mensalidades')
-          .upsert(serializarMensalidadeSupabase(list[index]), {
-            onConflict: 'atleta_id,mes_referencia,ano_referencia',
-          })
-      ).catch((err: any) => {
-        console.warn('Erro ao sincronizar comprovante enviado pelo atleta:', err);
-      });
-    }
+    void sincronizarMensalidadeComStorageSupabase(list[index]);
 
     return {
       success: true,
@@ -2292,13 +2512,9 @@ export const DataService = {
     despesasPendentesDelete.delete(updated.id);
     despesasPendentesUpsert.set(updated.id, updated);
 
-    const salvouLocal = setStorageItem(STORAGE_KEYS.DESPESAS, despesasOrdenadas);
-    if (!salvouLocal && updated.comprovante_url) {
-      // Fallback caso o arquivo base64 exceda a quota do navegador: tenta salvar os metadados essenciais
-      const semAnexoPesado = despesasOrdenadas.map(d =>
-        d.id === updated.id ? { ...d, comprovante_url: undefined } : d
-      );
-      setStorageItem(STORAGE_KEYS.DESPESAS, semAnexoPesado);
+    setStorageItem(STORAGE_KEYS.DESPESAS, despesasOrdenadas);
+    if (!updated.comprovante_url) {
+      removerAnexoDeCache(getCacheKeyDespesa(updated.id));
     }
 
     // Mantém mapa local de detalhamento sincronizado
@@ -2331,7 +2547,26 @@ export const DataService = {
   async saveDespesaAsync(
     despesa: Omit<Despesa, 'id'> & { id?: string }
   ): Promise<{ despesa: Despesa; synced: boolean; erro?: string }> {
-    const updated = this._gravarDespesaLocal(despesa);
+    let updated = this._gravarDespesaLocal(despesa);
+
+    if (updated.comprovante_url?.startsWith('data:')) {
+      const storageUrl = await tentarUploadComprovanteSupabaseStorage({
+        pasta: 'despesas',
+        id: updated.id,
+        dataUrl: updated.comprovante_url,
+      });
+      if (storageUrl) {
+        updated = { ...updated, comprovante_url: storageUrl };
+        despesasPendentesUpsert.set(updated.id, updated);
+        const atuais = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
+        const atualizada = atuais.map((d) =>
+          d.id === updated.id ? { ...d, comprovante_url: storageUrl } : d
+        );
+        setStorageItem(STORAGE_KEYS.DESPESAS, atualizada, true);
+        removerAnexoDeCache(getCacheKeyDespesa(updated.id));
+      }
+    }
+
     const resultado = await persistirDespesaSupabase(updated);
     return {
       despesa: updated,
@@ -2344,6 +2579,7 @@ export const DataService = {
     despesasPendentesUpsert.delete(id);
     despesasProtegidasPosSave.delete(id);
     despesasPendentesDelete.add(id);
+    removerAnexoDeCache(getCacheKeyDespesa(id));
 
     const rawList = getStorageItem<Despesa[]>(STORAGE_KEYS.DESPESAS, INITIAL_DESPESAS);
     const { lista: todasDespesas } = sanitizarDespesasDuplicadas(rawList);
