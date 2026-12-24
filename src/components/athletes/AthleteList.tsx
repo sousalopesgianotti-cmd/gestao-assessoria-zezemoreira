@@ -12,7 +12,8 @@ import {
   Trash2, 
   FileSpreadsheet, 
   ExternalLink,
-  DollarSign
+  DollarSign,
+  Clock
 } from 'lucide-react';
 import { 
   formatPhone, 
@@ -21,6 +22,7 @@ import {
   buildVencimentoDiasOptions,
   FAIXAS_ETARIAS_OFICIAIS,
   calcularFaixaEtaria,
+  classificarInicioCobrancaAtleta,
   formatarSexoAtleta
 } from '@/lib/utils';
 import { usePrivacy } from '@/context/PrivacyContext';
@@ -58,7 +60,7 @@ export function AthleteList({
 }: AthleteListProps) {
   const { ocultarValores, displayCurrency } = usePrivacy();
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'todos' | 'ativo' | 'inativo'>('todos');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'ativo' | 'futuros' | 'inativo'>('todos');
   const [diaFilter, setDiaFilter] = useState<string>('todos');
   const [sexoFilter, setSexoFilter] = useState<'todos' | SexoAtleta>('todos');
   const [faixaFilter, setFaixaFilter] = useState<string>('todas');
@@ -109,7 +111,12 @@ export function AthleteList({
           (isNumericQuery && (cpfDigits.includes(termDigits) || whatsappDigits.includes(termDigits))) ||
           (atleta.email && atleta.email.toLowerCase().includes(termLower));
 
-        const matchesStatus = statusFilter === 'todos' || atleta.status === statusFilter;
+        const situacaoInicio = classificarInicioCobrancaAtleta(atleta).situacao;
+      const matchesStatus =
+        statusFilter === 'todos' ||
+        (statusFilter === 'futuros'
+          ? situacaoInicio === 'futuro' || situacaoInicio === 'inicia_neste_mes'
+          : atleta.status === statusFilter);
         const matchesDia = diaFilter === 'todos' || String(atleta.dia_vencimento) === diaFilter;
         const sexoAtleta = atleta.sexo || 'a_confirmar';
         const matchesSexo = sexoFilter === 'todos' || sexoAtleta === sexoFilter;
@@ -123,6 +130,9 @@ export function AthleteList({
 
   const totalAtivos = atletas.filter(a => a.status === 'ativo').length;
   const totalInativos = atletas.filter(a => a.status !== 'ativo').length;
+  const totalFuturos = atletas.filter(
+    a => a.status === 'ativo' && classificarInicioCobrancaAtleta(a).situacao === 'futuro'
+  ).length;
 
   const handleEdit = (atleta: Atleta) => {
     setSelectedAthlete(atleta);
@@ -152,7 +162,8 @@ export function AthleteList({
             <div>
               <h1 className="text-xl font-bold text-slate-900">Gestão de Atletas</h1>
               <p className="text-xs text-slate-500">
-                {atletas.length} atletas cadastrados ({totalAtivos} ativos, {totalInativos} inativos)
+                {atletas.length} atletas cadastrados ({totalAtivos} ativos, {totalInativos} inativos
+                {totalFuturos > 0 ? ` • ${totalFuturos} futuro(s)` : ''})
               </p>
             </div>
           </div>
@@ -205,7 +216,7 @@ export function AthleteList({
         {/* Status & Day Filters */}
         <div className="flex items-center gap-2 w-full md:w-auto flex-wrap">
           <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs">
-            {(['todos', 'ativo', 'inativo'] as const).map((st) => (
+            {(['todos', 'ativo', 'futuros', 'inativo'] as const).map((st) => (
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
@@ -215,7 +226,9 @@ export function AthleteList({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {st}
+                {st === 'futuros'
+                  ? `Futuros${totalFuturos > 0 ? ` (${totalFuturos})` : ''}`
+                  : st}
               </button>
             ))}
           </div>
@@ -321,6 +334,26 @@ export function AthleteList({
                               ) : (
                                 <span className="text-[10px] text-slate-400">Sem data nasc.</span>
                               );
+                            })()}
+                            {(() => {
+                              const inicioInfo = classificarInicioCobrancaAtleta(atleta);
+                              if (inicioInfo.situacao === 'futuro') {
+                                return (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200/80">
+                                    <Clock className="w-2.5 h-2.5 text-indigo-600" />
+                                    Cobrança em {inicioInfo.rotuloCurto}
+                                  </span>
+                                );
+                              }
+                              if (inicioInfo.situacao === 'inicia_neste_mes') {
+                                return (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.2 rounded text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200/80">
+                                    <Clock className="w-2.5 h-2.5 text-teal-600" />
+                                    Inicia cobrança ({inicioInfo.rotuloCurto})
+                                  </span>
+                                );
+                              }
+                              return null;
                             })()}
                           </div>
                         </div>

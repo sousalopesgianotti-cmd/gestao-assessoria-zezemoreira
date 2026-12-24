@@ -2,7 +2,13 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { Atleta, Plano, SexoAtleta } from '@/types';
-import { calcularFaixaEtaria, inferirSexoPorNome } from '@/lib/utils';
+import {
+  calcularFaixaEtaria,
+  classificarInicioCobrancaAtleta,
+  formatarRotuloCompetencia,
+  getOpcoesInicioCobrancaAtleta,
+  inferirSexoPorNome,
+} from '@/lib/utils';
 import { 
   X, 
   Save, 
@@ -44,6 +50,7 @@ export function AthleteModal({
   const [valorMensalidade, setValorMensalidade] = useState<number>(140);
   const [formaPagamento, setFormaPagamento] = useState<'Pix' | 'Cartão' | 'Transferência' | 'Dinheiro'>('Pix');
   const [status, setStatus] = useState<'ativo' | 'inativo' | 'trancado'>('ativo');
+  const [inicioCobrancaCompetencia, setInicioCobrancaCompetencia] = useState<string>('');
   const [observacoes, setObservacoes] = useState('');
   
   // Campos da Ficha Cadastral Oficial
@@ -77,6 +84,32 @@ export function AthleteModal({
   }, [dataNascimento]);
 
   const faixaCalculada = useMemo(() => calcularFaixaEtaria(dataNascimento), [dataNascimento]);
+  const opcoesInicioCobranca = useMemo(() => getOpcoesInicioCobrancaAtleta(), [isOpen]);
+  const opcoesInicioRenderizadas = useMemo(() => {
+    if (
+      inicioCobrancaCompetencia &&
+      !opcoesInicioCobranca.some((op) => op.valor === inicioCobrancaCompetencia)
+    ) {
+      return [
+        ...opcoesInicioCobranca,
+        {
+          valor: inicioCobrancaCompetencia,
+          label: `${formatarRotuloCompetencia(inicioCobrancaCompetencia, 'extenso')} (programado anteriormente)`,
+          badge: 'Anterior',
+          mesesAFrente: 0,
+        },
+      ];
+    }
+    return opcoesInicioCobranca;
+  }, [opcoesInicioCobranca, inicioCobrancaCompetencia]);
+
+  const situacaoInicioPreview = useMemo(
+    () =>
+      classificarInicioCobrancaAtleta({
+        inicio_cobranca_competencia: inicioCobrancaCompetencia || undefined,
+      }),
+    [inicioCobrancaCompetencia]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -92,6 +125,7 @@ export function AthleteModal({
       setValorMensalidade(athleteToEdit.valor_mensalidade);
       setFormaPagamento(athleteToEdit.forma_pagamento_preferencial);
       setStatus(athleteToEdit.status);
+      setInicioCobrancaCompetencia(athleteToEdit.inicio_cobranca_competencia || '');
       setObservacoes(athleteToEdit.observacoes || '');
       setSexo(athleteToEdit.sexo || inferirSexoPorNome(athleteToEdit.nome));
       setDataNascimento(athleteToEdit.data_nascimento || '');
@@ -116,6 +150,7 @@ export function AthleteModal({
       }
       setFormaPagamento('Pix');
       setStatus('ativo');
+      setInicioCobrancaCompetencia('');
       setObservacoes('');
       setSexo('a_confirmar');
       setDataNascimento('');
@@ -195,6 +230,7 @@ export function AthleteModal({
       valor_mensalidade: Number(valorMensalidade),
       forma_pagamento_preferencial: formaPagamento,
       status,
+      inicio_cobranca_competencia: inicioCobrancaCompetencia || undefined,
       observacoes: observacoes.trim(),
       sexo,
       data_nascimento: dataNascimento || undefined,
@@ -510,6 +546,43 @@ export function AthleteModal({
                     <span>{fp}</span>
                   </label>
                 ))}
+              </div>
+
+              {/* Programação de Atleta Futuro (Início de Cobrança até +2 meses) */}
+              <div className="pt-2.5 border-t border-emerald-200/70 space-y-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label
+                      htmlFor="inicio-cobranca-competencia"
+                      className="block text-xs font-semibold text-slate-800 mb-1 flex items-center gap-1.5"
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                      Início da Cobrança / Atleta Futuro (máx. 02 meses)
+                    </label>
+                    <select
+                      id="inicio-cobranca-competencia"
+                      value={inicioCobrancaCompetencia}
+                      onChange={(e) => setInicioCobrancaCompetencia(e.target.value)}
+                      className="w-full px-3 py-2 text-xs font-semibold border border-emerald-300 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 outline-none text-slate-900 cursor-pointer"
+                    >
+                      {opcoesInicioRenderizadas.map((op) => (
+                        <option key={op.valor || 'imediato'} value={op.valor}>
+                          {op.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {situacaoInicioPreview.situacao === 'futuro' ? (
+                    <div className="p-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] text-indigo-900 leading-relaxed">
+                      <strong>Atleta Futuro ({situacaoInicioPreview.rotuloCurto}):</strong> será cadastrado normalmente como ativo, porém <strong>não gerará cobrança nem inadimplência</strong> antes de <strong>{situacaoInicioPreview.rotuloExtenso}</strong> e ficará destacado no <strong>Painel Geral</strong>.
+                    </div>
+                  ) : (
+                    <div className="p-2.5 rounded-lg bg-white/80 border border-emerald-200/70 text-[11px] text-slate-600 leading-relaxed">
+                      Cobrança ativa a partir do ciclo atual. Para atletas que iniciarão nos próximos meses, selecione <strong>+1 mês</strong> ou <strong>+2 meses</strong>.
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>

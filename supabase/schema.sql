@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS public.atletas (
     valor_mensalidade DECIMAL(10,2) NOT NULL,
     forma_pagamento_preferencial VARCHAR(50) DEFAULT 'Pix',
     status VARCHAR(20) NOT NULL DEFAULT 'ativo' CHECK (status IN ('ativo', 'inativo', 'trancado')),
+    inicio_cobranca_competencia TEXT,
     observacoes TEXT,
     sexo TEXT DEFAULT 'a_confirmar',
     data_nascimento TEXT,
@@ -52,6 +53,7 @@ CREATE TABLE IF NOT EXISTS public.atletas (
 );
 
 ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS sexo TEXT DEFAULT 'a_confirmar';
+ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS inicio_cobranca_competencia TEXT;
 
 -- Compatibilidade incremental caso a tabela atletas já exista em versão anterior
 ALTER TABLE public.atletas ADD COLUMN IF NOT EXISTS plano_nome TEXT;

@@ -14,9 +14,10 @@ import {
   MessageSquare, 
   UserPlus, 
   Plus, 
-  ExternalLink
+  ExternalLink,
+  Clock
 } from 'lucide-react';
-import { formatDate, buildWhatsAppMessage } from '@/lib/utils';
+import { formatDate, buildWhatsAppMessage, classificarInicioCobrancaAtleta } from '@/lib/utils';
 import { TabType } from './Sidebar';
 import { PixConfig } from '@/types';
 import { usePrivacy } from '@/context/PrivacyContext';
@@ -43,6 +44,24 @@ export function DashboardView({
 }: DashboardViewProps) {
   const { ocultarValores, displayCurrency } = usePrivacy();
   const atletasAtivos = atletas.filter(a => a.status === 'ativo');
+  const atletasProgramacaoCobranca = atletasAtivos
+    .map((atleta) => ({
+      atleta,
+      inicioInfo: classificarInicioCobrancaAtleta(atleta),
+    }))
+    .filter(
+      ({ inicioInfo }) =>
+        inicioInfo.situacao === 'futuro' || inicioInfo.situacao === 'inicia_neste_mes'
+    )
+    .sort((a, b) =>
+      (a.inicioInfo.competencia || '').localeCompare(b.inicioInfo.competencia || '')
+    );
+  const atletasFuturos = atletasProgramacaoCobranca.filter(
+    ({ inicioInfo }) => inicioInfo.situacao === 'futuro'
+  );
+  const atletasIniciandoEsteMes = atletasProgramacaoCobranca.filter(
+    ({ inicioInfo }) => inicioInfo.situacao === 'inicia_neste_mes'
+  );
   const atletasCadastradosIds = new Set(atletas.map(a => a.id));
   const atrasadas = mensalidades.filter(m => m.status === 'atrasado');
   const pendentesProximas = mensalidades.filter(m => m.status === 'pendente').slice(0, 5);
@@ -107,7 +126,9 @@ export function DashboardView({
           </div>
           <p className="text-xl lg:text-2xl font-black text-slate-900 mt-2">{atletasAtivos.length}</p>
           <p className="text-[11px] text-emerald-600 font-medium mt-1 truncate">
-            {atletas.length} atletas totais na base
+            {atletasFuturos.length > 0
+              ? `${atletas.length} na base • ${atletasFuturos.length} futuro(s)`
+              : `${atletas.length} atletas totais na base`}
           </p>
         </div>
 
@@ -187,6 +208,111 @@ export function DashboardView({
           </p>
         </div>
       </div>
+
+      {/* Alerta Automático: Atletas Futuros / Cobrança Programada */}
+      {atletasProgramacaoCobranca.length > 0 && (
+        <div className="bg-indigo-50/80 rounded-2xl border border-indigo-200/90 shadow-sm p-5 space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-indigo-200/70">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="p-2 rounded-xl bg-indigo-100 text-indigo-700 shrink-0">
+                <Clock className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="font-bold text-sm text-indigo-950">
+                    Atletas Futuros • Cobrança Programada
+                  </h2>
+                  {atletasFuturos.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                      {atletasFuturos.length} aguardando início
+                    </span>
+                  )}
+                  {atletasIniciandoEsteMes.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                      {atletasIniciandoEsteMes.length} inicia(m) neste mês ✔
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-indigo-900/80 mt-0.5">
+                  Cobranças ficam pausadas até o mês escolhido (máx. 02 meses), sem contar como atraso antes do início.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab('atletas')}
+                className="text-xs font-semibold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                Ver Atletas <ArrowRight className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('mensalidades')}
+                className="text-xs font-semibold text-emerald-700 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                Mensalidades <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+            {atletasProgramacaoCobranca.map(({ atleta, inicioInfo }) => {
+              const isNesteMes = inicioInfo.situacao === 'inicia_neste_mes';
+              return (
+                <div
+                  key={atleta.id}
+                  onClick={() => setActiveTab(isNesteMes ? 'mensalidades' : 'atletas')}
+                  className={`p-3.5 rounded-xl border bg-white/95 transition-all cursor-pointer hover:shadow-sm ${
+                    isNesteMes
+                      ? 'border-emerald-300 hover:border-emerald-400'
+                      : 'border-indigo-200/80 hover:border-indigo-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-xs text-slate-900 truncate">{atleta.nome}</p>
+                      <p className="text-[10px] font-mono text-slate-500">
+                        #ZM-{String(atleta.matricula || 1).padStart(3, '0')} • Venc. dia {atleta.dia_vencimento}
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                        isNesteMes
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-indigo-100 text-indigo-800'
+                      }`}
+                    >
+                      {isNesteMes
+                        ? `Inicia neste mês ✔`
+                        : `${inicioInfo.rotuloCurto} (+${inicioInfo.mesesRestantes} ${
+                            inicioInfo.mesesRestantes === 1 ? 'mês' : 'meses'
+                          })`}
+                    </span>
+                  </div>
+
+                  <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-600 truncate">
+                      {ocultarValores
+                        ? (atleta.plano_nome || 'Assessoria').replace(/R\$\s*[\d.,]+/gi, 'R$ •••')
+                        : atleta.plano_nome || 'Assessoria'}
+                    </span>
+                    <span className="font-extrabold text-slate-900 shrink-0">
+                      {displayCurrency(atleta.valor_mensalidade)}
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    {isNesteMes
+                      ? `Cobrança ativa a partir de ${inicioInfo.rotuloExtenso}.`
+                      : `Sem cobrança gerada antes de ${inicioInfo.rotuloExtenso}.`}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Two Columns: Inadimplentes e Próximos Vencimentos */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

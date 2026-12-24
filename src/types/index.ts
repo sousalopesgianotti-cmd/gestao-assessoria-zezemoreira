@@ -44,6 +44,7 @@ export interface Atleta {
   valor_mensalidade: number;
   forma_pagamento_preferencial: 'Pix' | 'Cartão' | 'Transferência' | 'Dinheiro';
   status: StatusAtleta;
+  inicio_cobranca_competencia?: string; // "YYYY-MM" — mês futuro (máx. +2 meses) para início da geração de mensalidades
   observacoes?: string;
   sexo?: SexoAtleta;
   data_nascimento?: string;

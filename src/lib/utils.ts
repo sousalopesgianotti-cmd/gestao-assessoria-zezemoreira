@@ -1,6 +1,6 @@
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
-import { PixConfig, Mensalidade, ItemVarredura, TreinoEvento, FaixaEtariaInfo, SexoAtleta } from "@/types";
+import { PixConfig, Mensalidade, ItemVarredura, TreinoEvento, FaixaEtariaInfo, SexoAtleta, Atleta } from "@/types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -577,4 +577,193 @@ export function inferirSexoPorNome(nomeCompleto?: string): SexoAtleta {
  */
 export function isCategoriaUsoPessoal(categoria?: string | null): boolean {
   return (categoria || '').trim().toLowerCase() === 'uso pessoal';
+}
+
+const MESES_NOMES_PT = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+];
+
+export const MAX_MESES_ATLETA_FUTURO = 2;
+
+export function formatarCompetenciaMesAno(mes: number, ano: number): string {
+  return `${ano}-${String(mes).padStart(2, '0')}`;
+}
+
+export function isCompetenciaValida(valor?: string | null): valor is string {
+  return Boolean(valor && /^\d{4}-(0[1-9]|1[0-2])$/.test(valor.trim()));
+}
+
+export function getCompetenciaAtual(baseDate: Date = new Date()): {
+  mes: number;
+  ano: number;
+  competencia: string;
+} {
+  const mes = baseDate.getMonth() + 1;
+  const ano = baseDate.getFullYear();
+  return { mes, ano, competencia: formatarCompetenciaMesAno(mes, ano) };
+}
+
+export function adicionarMesesCompetencia(competenciaBase: string, deltaMeses: number): string {
+  const [anoStr, mesStr] = competenciaBase.split('-');
+  const totalMeses = Number(anoStr) * 12 + (Number(mesStr) - 1) + deltaMeses;
+  const ano = Math.floor(totalMeses / 12);
+  const mes = (totalMeses % 12) + 1;
+  return formatarCompetenciaMesAno(mes, ano);
+}
+
+export function calcularDiferencaMesesCompetencia(compA: string, compB: string): number {
+  const [anoA, mesA] = compA.split('-').map(Number);
+  const [anoB, mesB] = compB.split('-').map(Number);
+  return (anoB - anoA) * 12 + (mesB - mesA);
+}
+
+export function formatarRotuloCompetencia(
+  competencia?: string | null,
+  estilo: 'curto' | 'extenso' = 'curto'
+): string {
+  if (!isCompetenciaValida(competencia)) return '';
+  const [anoStr, mesStr] = competencia.trim().split('-');
+  const mes = Number(mesStr);
+  if (estilo === 'extenso') {
+    return `${MESES_NOMES_PT[mes - 1]} / ${anoStr}`;
+  }
+  return `${mesStr}/${anoStr}`;
+}
+
+/**
+ * Normaliza e aplica o limite máximo de +2 meses à frente do mês atual quando aplicável.
+ */
+export function normalizarInicioCobrancaCompetencia(
+  valor?: string | null,
+  options?: { limitarMaximoFuturo?: boolean; baseDate?: Date }
+): string | undefined {
+  const limpo = (valor || '').trim();
+  if (!isCompetenciaValida(limpo)) return undefined;
+
+  if (options?.limitarMaximoFuturo) {
+    const { competencia: compAtual } = getCompetenciaAtual(options.baseDate);
+    if (limpo <= compAtual) {
+      return undefined;
+    }
+    const compMax = adicionarMesesCompetencia(compAtual, MAX_MESES_ATLETA_FUTURO);
+    return limpo > compMax ? compMax : limpo;
+  }
+
+  return limpo;
+}
+
+export interface OpcaoInicioCobrancaAtleta {
+  valor: string;
+  label: string;
+  badge: string;
+  mesesAFrente: number;
+}
+
+export function getOpcoesInicioCobrancaAtleta(
+  baseDate: Date = new Date()
+): OpcaoInicioCobrancaAtleta[] {
+  const { competencia: compAtual } = getCompetenciaAtual(baseDate);
+  const opcoes: OpcaoInicioCobrancaAtleta[] = [
+    {
+      valor: '',
+      label: `${formatarRotuloCompetencia(compAtual, 'extenso')} (Imediato — mês atual)`,
+      badge: 'Imediato',
+      mesesAFrente: 0,
+    },
+  ];
+
+  for (let delta = 1; delta <= MAX_MESES_ATLETA_FUTURO; delta++) {
+    const comp = adicionarMesesCompetencia(compAtual, delta);
+    const sufixo = delta === 1 ? '+1 mês' : `+${delta} meses (máximo)`;
+    opcoes.push({
+      valor: comp,
+      label: `${formatarRotuloCompetencia(comp, 'extenso')} (${sufixo})`,
+      badge: `+${delta} ${delta === 1 ? 'mês' : 'meses'}`,
+      mesesAFrente: delta,
+    });
+  }
+
+  return opcoes;
+}
+
+export function isAtletaEmCobrancaNaCompetencia(
+  atleta: Pick<Atleta, 'inicio_cobranca_competencia'>,
+  mes: number,
+  ano: number
+): boolean {
+  const inicio = atleta.inicio_cobranca_competencia?.trim();
+  if (!isCompetenciaValida(inicio)) return true;
+  return formatarCompetenciaMesAno(mes, ano) >= inicio;
+}
+
+export type SituacaoInicioCobrancaAtleta =
+  | 'imediato'
+  | 'futuro'
+  | 'inicia_neste_mes'
+  | 'ja_iniciado';
+
+export function classificarInicioCobrancaAtleta(
+  atleta: Pick<Atleta, 'inicio_cobranca_competencia'>,
+  baseDate: Date = new Date()
+): {
+  situacao: SituacaoInicioCobrancaAtleta;
+  competencia: string | null;
+  mesesRestantes: number;
+  rotuloCurto: string;
+  rotuloExtenso: string;
+} {
+  const inicio = atleta.inicio_cobranca_competencia?.trim();
+  if (!isCompetenciaValida(inicio)) {
+    return {
+      situacao: 'imediato',
+      competencia: null,
+      mesesRestantes: 0,
+      rotuloCurto: '',
+      rotuloExtenso: '',
+    };
+  }
+
+  const { competencia: compAtual } = getCompetenciaAtual(baseDate);
+  const rotuloCurto = formatarRotuloCompetencia(inicio, 'curto');
+  const rotuloExtenso = formatarRotuloCompetencia(inicio, 'extenso');
+  const diff = calcularDiferencaMesesCompetencia(compAtual, inicio);
+
+  if (diff > 0) {
+    return {
+      situacao: 'futuro',
+      competencia: inicio,
+      mesesRestantes: diff,
+      rotuloCurto,
+      rotuloExtenso,
+    };
+  }
+
+  if (diff === 0) {
+    return {
+      situacao: 'inicia_neste_mes',
+      competencia: inicio,
+      mesesRestantes: 0,
+      rotuloCurto,
+      rotuloExtenso,
+    };
+  }
+
+  return {
+    situacao: 'ja_iniciado',
+    competencia: inicio,
+    mesesRestantes: 0,
+    rotuloCurto,
+    rotuloExtenso,
+  };
 }
