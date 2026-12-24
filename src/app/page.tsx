@@ -222,11 +222,26 @@ export default function Home() {
   // Handlers Atletas
   const handleSaveAtleta = (atletaData: Omit<Atleta, 'id'> & { id?: string }) => {
     const isNew = !atletaData.id;
-    const saved = DataService.saveAtleta(atletaData);
+    const promise = DataService.saveAtletaAsync(atletaData);
+    const listaAtual = DataService.getAtletas();
+    const recemSalvo =
+      (atletaData.id
+        ? listaAtual.find((a) => a.id === atletaData.id)
+        : listaAtual.find((a) => a.nome === atletaData.nome.trim() && a.whatsapp === atletaData.whatsapp.replace(/\D/g, ''))) ||
+      null;
     loadData();
-    if (isNew) {
-      setAtletaParaCardPosCadastro(saved);
+    if (isNew && recemSalvo) {
+      setAtletaParaCardPosCadastro(recemSalvo);
     }
+    void promise.then((res) => {
+      loadData();
+      if (!res.synced && res.erro) {
+        setSyncFeedback({
+          tipo: 'erro',
+          texto: res.erro,
+        });
+      }
+    });
   };
 
   const handleDeleteAtleta = (
