@@ -264,10 +264,10 @@ export function DashboardView({
                 <div
                   key={atleta.id}
                   onClick={() => setActiveTab(isNesteMes ? 'mensalidades' : 'atletas')}
-                  className={`p-3.5 rounded-xl border bg-white/95 transition-all cursor-pointer hover:shadow-sm ${
+                  className={`p-3.5 rounded-xl border bg-white transition-all cursor-pointer hover:shadow-sm ${
                     isNesteMes
                       ? 'border-emerald-300 hover:border-emerald-400'
-                      : 'border-indigo-200/80 hover:border-indigo-300'
+                      : 'border-indigo-200 hover:border-indigo-300'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">

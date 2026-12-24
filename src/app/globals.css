@@ -130,10 +130,17 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 
   html.dark .bg-amber-50:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
   html.dark .bg-amber-50\/70:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .bg-amber-50\/80:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .bg-amber-50\/90:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
   html.dark .bg-amber-100:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
     background-color: rgba(245, 158, 11, 0.16) !important;
   }
+  html.dark .bg-amber-200\/80:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
+    background-color: rgba(245, 158, 11, 0.25) !important;
+  }
   html.dark .border-amber-200:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .border-amber-200\/80:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .border-amber-200\/90:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
   html.dark .border-amber-300:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
     border-color: rgba(245, 158, 11, 0.35) !important;
   }
@@ -180,6 +187,41 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
   html.dark .text-purple-800:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
     color: #d8b4fe !important;
+  }
+
+  html.dark .bg-indigo-50:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .bg-indigo-50\/70:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .bg-indigo-50\/80:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .bg-indigo-100:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
+    background-color: rgba(99, 102, 241, 0.14) !important;
+  }
+  html.dark .border-indigo-200:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .border-indigo-200\/70:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .border-indigo-200\/80:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .border-indigo-200\/90:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .border-indigo-300:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
+    border-color: rgba(129, 140, 248, 0.35) !important;
+  }
+  html.dark .text-indigo-600:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .text-indigo-700:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .text-indigo-800:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .text-indigo-900:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .text-indigo-900\/80:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .text-indigo-950:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
+    color: #c7d2fe !important;
+  }
+
+  html.dark .bg-teal-50:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .bg-teal-100:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
+    background-color: rgba(20, 184, 166, 0.16) !important;
+  }
+  html.dark .border-teal-200:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .border-teal-200\/80:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
+    border-color: rgba(45, 212, 191, 0.35) !important;
+  }
+  html.dark .text-teal-600:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *),
+  html.dark .text-teal-800:not(#ficha-atleta-a4 *):not(#relatorio-atletas-impressao *) {
+    color: #5eead4 !important;
   }
 
   /* Campos de formulário */

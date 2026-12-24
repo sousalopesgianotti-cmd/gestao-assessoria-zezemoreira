@@ -578,7 +578,7 @@ export function AthleteModal({
                       <strong>Atleta Futuro ({situacaoInicioPreview.rotuloCurto}):</strong> será cadastrado normalmente como ativo, porém <strong>não gerará cobrança nem inadimplência</strong> antes de <strong>{situacaoInicioPreview.rotuloExtenso}</strong> e ficará destacado no <strong>Painel Geral</strong>.
                     </div>
                   ) : (
-                    <div className="p-2.5 rounded-lg bg-white/80 border border-emerald-200/70 text-[11px] text-slate-600 leading-relaxed">
+                    <div className="p-2.5 rounded-lg bg-white border border-emerald-200 text-[11px] text-slate-600 leading-relaxed">
                       Cobrança ativa a partir do ciclo atual. Para atletas que iniciarão nos próximos meses, selecione <strong>+1 mês</strong> ou <strong>+2 meses</strong>.
                     </div>
                   )}
